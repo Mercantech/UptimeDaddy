@@ -39,6 +39,9 @@ public class MonitorStatusEmailNotifier
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
+        if (user?.Email.EndsWith("@workspace.invalid") == true)
+            user.Email = await db.AccountLinks.Where(x=>x.ActorId==userId)
+                .Select(x=>x.Email).FirstOrDefaultAsync(cancellationToken) ?? "";
         if (user == null || string.IsNullOrWhiteSpace(user.Email))
             return (false, "Brugeren har ingen e-mail.");
 
@@ -74,7 +77,7 @@ public class MonitorStatusEmailNotifier
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Kunne ikke sende testmail til {Email}", user.Email);
+            _logger.LogError("Kunne ikke sende testmail ({Type})", ex.GetType().Name);
             return (false, "Kunne ikke sende testmail. Tjek SMTP-indstillinger og server-logs.");
         }
     }

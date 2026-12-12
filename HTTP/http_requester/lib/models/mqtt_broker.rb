@@ -1,145 +1,105 @@
+require "mqtt"
+require "json"
+require "fileutils"
+require "securerandom"
 
 class MqttBroker
-  MqttCreateResponse = Struct.new(:type, :user_id, :page_id, :path, :interval_time, :base_url, :keyword, :keyword_must_contain, :monitor_id)
-  MqttDeleteResponse = Struct.new(:type, :user_id, :page_id)
-  MqttPingRequest = Struct.new(:type, :request_id, :path, :keyword, :keyword_must_contain)
+  MEASUREMENTS = "uptime/measurements".freeze
 
-  attr_reader :logger, :state, :create_page_topic, :delete_page_topic, :publish_queue, :immediate_ping_worker, :ping_request_topic, :mqtt_host, :update_page_topic, :mqtt_port
-
-  def initialize(logger, state, immediate_ping_worker)
+  def initialize(logger, refresh)
     @logger = logger
-    @state = state
-    @create_page_topic = "uptime/monitors/created"
-    @delete_page_topic = "uptime/monitors/deleted"
-    @ping_request_topic = "uptime/ping/requests"
-    @update_page_topic = "uptime/monitors/updated"
-    @publish_queue = Queue.new
-    @immediate_ping_worker = immediate_ping_worker
-    @mqtt_host = ENV.fetch("MQTT_HOST") { ENV.fetch("HOST", "localhost") }
-    @mqtt_port = ENV.fetch("MQTT_PORT", 1883)
-  end
-
-  def start_subscriber!
-    Thread.new do
-      loop do
-        begin
-          logger.info("Connecting subscriber to MQTT broker at #{mqtt_host}:#{mqtt_port}...")
-          MQTT::Client.connect(
-            host: mqtt_host,
-            port: mqtt_port,
-            keep_alive: 5
-          ) do |client|
-            client.subscribe(create_page_topic, delete_page_topic, ping_request_topic, update_page_topic)
-            logger.info("Connected subscriber to MQTT broker")
-            client.get do |topic, message|
-              logger.info("Received message on '#{topic}': #{message}")
-              handle_response(topic, message)
-            end
-          end
-        rescue MQTT::ProtocolException, Errno::ECONNREFUSED, IOError, SystemCallError => e
-          logger.error("Subscriber connection error: #{e.class} - #{e.message}")
-          sleep 10
-        rescue => e
-          logger.error("Subscriber unexpected error: #{e.class} - #{e.message}\n#{e.backtrace.join("\n")}")
-          sleep 10
-        end
-      end
+    @refresh = refresh
+    @publish_queue = SizedQueue.new(5000)
+    @spool = ENV["MEASUREMENT_SPOOL"].to_s.strip
+    @recovered = []
+    unless @spool.empty?
+      FileUtils.mkdir_p(@spool, mode: 0o700)
+      # Replay oldest first without filling the bounded producer queue at startup.
+      @recovered = Dir.glob(File.join(@spool, "sample-*.json")).sort.reverse
+      @logger.info("Genindlæser #{@recovered.size} uafsendte målinger.") unless @recovered.empty?
     end
-  end
-
-  def start_publisher!
-    Thread.new do
-      loop do
-        begin
-          logger.info("Connecting publisher to MQTT broker at #{mqtt_host}:#{mqtt_port}...")
-          MQTT::Client.connect(
-            host: mqtt_host,
-            port: mqtt_port,
-            keep_alive: 5
-          ) do |client|
-            logger.info("Connected publisher to MQTT broker")
-            loop do
-              flush_publish_queue(client)
-              sleep 1
-            end
-          end
-        rescue MQTT::ProtocolException, Errno::ECONNREFUSED, IOError, SystemCallError => e
-          logger.error("Publisher connection error: #{e.class} - #{e.message}")
-          sleep 10
-        rescue => e
-          logger.error("Publisher unexpected error: #{e.class} - #{e.message}\n#{e.backtrace.join("\n")}")
-          sleep 10
-        end
-      end
+    @preview = ImmediatePingWorker.new(logger, method(:enqueue_publish))
+    @settings = { host: ENV.fetch("MQTT_HOST", "mqtt"), port: ENV.fetch("MQTT_PORT", 1883).to_i, keep_alive: 20 }
+    if ENV["MQTT_USER"]
+      @settings.merge!(username: ENV["MQTT_USER"], password: ENV["MQTT_PASSWORD"])
     end
   end
 
   def start!
-    start_subscriber!
-    start_publisher!
-  end
-
-  def enqueue_publish(topic:, payload:)
-    logger.info("Queueing MQTT publish to '#{topic}'")
-    publish_queue << {
-      topic: topic,
-      payload: payload
-    }
-  end
-
-  def flush_publish_queue(client, retain=true, qos=1)
-    loop do
-      message = publish_queue.pop(true)
-
-      logger.info("Publishing MQTT message to '#{message[:topic]}': #{message[:payload]}")
-      client.publish(message[:topic], message[:payload], retain: retain, qos: qos)
+    @preview.start!
+    with_connection do |client|
+      client.subscribe("uptime/monitors/+" => 1, "uptime/ping/requests" => 1)
+      @refresh.call
+      client.get { |topic, payload| receive(topic, payload) }
     end
-  rescue ThreadError
-    nil
-  rescue => e
-    logger.error("Error while flushing MQTT publish queue: #{e.message}\n#{e.backtrace.join("\n")}")
+    with_connection { |client| loop { publish_next(client) } }
   end
 
-  def handle_response(topic, message)
-    mqtt_response = JSON.parse(message)
+  def enqueue_publish(topic, payload)
+    data = JSON.generate(payload)
+    file = persist(data) if topic == MEASUREMENTS && !@spool.empty?
+    @publish_queue << [topic, data, file]
+  end
 
-    case topic
-    when create_page_topic, update_page_topic
-      page = MqttCreateResponse.new(
-        mqtt_response.fetch("type"),
-        mqtt_response.fetch("userId"),
-        mqtt_response.fetch("monitorPathId"),
-        mqtt_response.fetch("fullUrl", mqtt_response["path"]),
-        mqtt_response.fetch("interval_time"),
-        mqtt_response["baseUrl"],
-        mqtt_response["keyword"],
-        mqtt_response.fetch("keyword_must_contain", true),
-        mqtt_response["monitorId"]
-      )
-      update_state(page)
-      immediate_ping_worker.enqueue_page(page) unless topic == update_page_topic
-    when delete_page_topic
-      page = MqttDeleteResponse.new(
-        mqtt_response.fetch("type"),
-        mqtt_response.fetch("userId"),
-        mqtt_response.fetch("monitorPathId")
-      )
-      update_state(page)
-    when ping_request_topic
-      ping_request = MqttPingRequest.new(
-        mqtt_response.fetch("type"),
-        mqtt_response.fetch("requestId"),
-        mqtt_response.fetch("path"),
-        mqtt_response["keyword"],
-        mqtt_response.fetch("keyword_must_contain", true)
-      )
-      immediate_ping_worker.quick_ping(ping_request, "uptime/ping/responses", "ping_preview_result")
+  def receive(topic, payload)
+    if topic == "uptime/ping/requests"
+      @preview.enqueue(JSON.parse(payload))
     else
-      logger.warn("Unknown topic: #{topic}")
+      @refresh.call
     end
+  rescue StandardError => e
+    @logger.warn("Ugyldig MQTT-besked (#{e.class}).")
   end
 
-  def update_state(page)
-    state.add_change(page)
+  private
+
+  def persist(data)
+    name = "sample-#{Time.now.utc.strftime('%Y%m%d%H%M%S%N')}-#{SecureRandom.uuid}"
+    temp = File.join(@spool, "#{name}.tmp")
+    file = File.join(@spool, "#{name}.json")
+    File.open(temp, "wx", 0o600) do |out|
+      out.write(data)
+      out.fsync
+    end
+    File.rename(temp, file)
+    file
+  rescue SystemCallError => e
+    @logger.error("Måling kan kun gemmes i hukommelsen (#{e.class}).")
+    nil
+  ensure
+    FileUtils.rm_f(temp) if temp
+  end
+
+  # Only the publisher thread touches @pending. mqtt 0.7 returns -1 for a
+  # missing PUBACK. Keep the same payload and sample_id across every retry.
+  def publish_next(client)
+    unless @pending
+      file = @recovered.last
+      if file
+        @pending = [MEASUREMENTS, File.binread(file), file]
+        @recovered.pop
+      else
+        @pending = @publish_queue.pop
+      end
+    end
+    topic, data, file = @pending
+    ack = client.publish(topic, data, false, 1)
+    raise MQTT::ProtocolException, "PUBACK mangler" if ack == -1
+    File.delete(file) if file && File.exist?(file)
+    @pending = nil
+  end
+
+  def with_connection
+    Thread.new do
+      loop do
+        begin
+          MQTT::Client.connect(@settings.dup) { |client| yield client }
+        # mqtt 0.7 raises its protocol/disconnect exceptions outside StandardError.
+        rescue MQTT::Exception, StandardError => e
+          @logger.warn("MQTT afbrudt (#{e.class}), forsøger igen.")
+        end
+        sleep 2
+      end
+    end
   end
 end

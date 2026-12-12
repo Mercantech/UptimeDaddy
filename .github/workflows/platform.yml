@@ -1,0 +1,69 @@
+name: UptimeDaddy
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Frontend/Uptime-Daddy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/Uptime-Daddy/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+
+  services:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.local.yml
+      EMAIL_ENABLED: "false"
+      FRONTEND_DOMAIN: localhost
+      VITE_MERCANTEC_CLIENT_ID: ci-local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ServiceAccount/go.mod
+          cache-dependency-path: ServiceAccount/go.sum
+      - run: go test ./...
+        working-directory: ServiceAccount
+      - name: Klargør isoleret Compose
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - run: docker compose config --quiet && docker compose build
+      - name: Start kontoskemaet og opret separat testdatabase
+        run: |
+          docker compose up -d --wait service-account
+          docker compose exec -T postgres createdb -U uptimedaddy udtest
+          docker compose exec -T postgres createdb -U uptimedaddy operationsqa
+          docker compose exec -T postgres createdb -U uptimedaddy checksqa
+          docker compose exec -T postgres pg_dump -U uptimedaddy -t accounts -s uptimedaddy | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U uptimedaddy -d udtest
+      - name: Afprøv API og PostgreSQL
+        run: |
+          export UPTIME_TEST_DB="Host=127.0.0.1;Port=35432;Database=udtest;Username=uptimedaddy;Password=$POSTGRES_PASSWORD"
+          export UPTIME_OPERATIONS_TEST_DB="${UPTIME_TEST_DB/udtest/operationsqa}"
+          export UPTIME_CHECKS_TEST_DB="${UPTIME_TEST_DB/udtest/checksqa}"
+          dotnet test Backend/UptimeDaddy.API/UptimeDaddy.API
+          dotnet test Backend/UptimeDaddy.API/UptimeDaddy.API.Tests
+      - name: Kontrollér web, API og workergrænse
+        run: |
+          docker compose up -d --wait --wait-timeout 180 frontend http-requester
+          curl -fsS http://localhost:8080/health > /dev/null
+          curl -fsS http://localhost:5173/ > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5173/api/me)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5173/api/monitors)" = 404
+      - if: always()
+        run: docker compose down

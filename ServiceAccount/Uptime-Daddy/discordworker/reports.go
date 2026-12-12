@@ -21,16 +21,16 @@ type reportSiteRow struct {
 	URL      string
 	Checks   int64
 	UpChecks int64
-	// Gennemsnit af total_time_ms for alle checks i vinduet (nil hvis ingen målinger).
+	// Gennemsnit af total_time_ms for alle tjek i vinduet (nil hvis ingen målinger).
 	AvgTotalMs *float64
 	// Seneste måling i vinduet — samme felter som dashboard / TimingCell (curl-kumulative ms).
-	LastStatus      *int32
-	LastDNSMs       *float64
-	LastConnectMs   *float64
-	LastTLSMs       *float64
-	LastTTFBMs      *float64
-	LastTotalMs     *float64
-	LastCheckAt     *time.Time
+	LastStatus    *int32
+	LastDNSMs     *float64
+	LastConnectMs *float64
+	LastTLSMs     *float64
+	LastTTFBMs    *float64
+	LastTotalMs   *float64
+	LastCheckAt   *time.Time
 }
 
 func querySummaryReportRows(
@@ -47,7 +47,7 @@ func querySummaryReportRows(
 		const q = `
 SELECT mon.id, mon.base_url,
   COUNT(m.id)::bigint AS checks,
-  COALESCE(SUM(CASE WHEN m.status_code >= 200 AND m.status_code < 300 THEN 1 ELSE 0 END), 0)::bigint AS up_checks,
+  COALESCE(SUM(CASE WHEN COALESCE(m.succeeded, m.status_code BETWEEN 200 AND 299 AND m.keyword_matched IS DISTINCT FROM FALSE) THEN 1 ELSE 0 END), 0)::bigint AS up_checks,
   AVG(m.total_time_ms) FILTER (WHERE m.id IS NOT NULL) AS avg_total_ms,
   lm.status_code,
   lm.dns_lookup_ms,
@@ -78,7 +78,7 @@ ORDER BY mon.id`
 		const q = `
 SELECT mon.id, mon.base_url,
   COUNT(m.id)::bigint AS checks,
-  COALESCE(SUM(CASE WHEN m.status_code >= 200 AND m.status_code < 300 THEN 1 ELSE 0 END), 0)::bigint AS up_checks,
+  COALESCE(SUM(CASE WHEN COALESCE(m.succeeded, m.status_code BETWEEN 200 AND 299 AND m.keyword_matched IS DISTINCT FROM FALSE) THEN 1 ELSE 0 END), 0)::bigint AS up_checks,
   AVG(m.total_time_ms) FILTER (WHERE m.id IS NOT NULL) AS avg_total_ms,
   lm.status_code,
   lm.dns_lookup_ms,
@@ -236,9 +236,11 @@ func embedFieldValue(r reportSiteRow, uptimePct float64) string {
 	}
 	gap := func() { b.WriteString("\n") }
 
-	ln("**%s%%** oppe", formatUptimePctDiscord(uptimePct))
+	if r.Checks > 0 {
+		ln("**%s%%** godkendte tjek", formatUptimePctDiscord(uptimePct))
+	}
 	gap()
-	ln("`%d` / `%d` checks", r.UpChecks, r.Checks)
+	ln("`%d` / `%d` tjek", r.UpChecks, r.Checks)
 	ln("id `%d`", r.ID)
 	gap()
 
@@ -252,9 +254,11 @@ func embedFieldValue(r reportSiteRow, uptimePct float64) string {
 		if r.LastStatus != nil {
 			st = fmt.Sprintf("%d", *r.LastStatus)
 		}
-		ln("**Seneste check**")
+		ln("**Seneste tjek**")
 		ln("`%s` UTC", r.LastCheckAt.UTC().Format("02.01.2006 15:04"))
-		ln("HTTP `%s`", st)
+		if r.LastStatus != nil && *r.LastStatus > 0 {
+			ln("HTTP `%s`", st)
+		}
 		ln("Total: **`%.0f` ms**", *r.LastTotalMs)
 		if r.LastDNSMs != nil && r.LastConnectMs != nil && r.LastTLSMs != nil && r.LastTTFBMs != nil {
 			gap()
@@ -286,12 +290,12 @@ func buildSummaryEmbeds(
 	meta := fmt.Sprintf(
 		"**Vindue:** %s UTC · workspace `%d`\n\n"+
 			"• **Seneste** — nyeste måling i perioden (samme tal som tabellen)\n"+
-			"• **Gns. total** — middel af total-tid for alle checks i perioden",
+			"• **Gns. total** — middel af total-tid for alle tjek i perioden",
 		formatDurationHuman(window),
 		userID,
 	)
 
-		if len(rows) == 0 {
+	if len(rows) == 0 {
 		return []*discordgo.MessageEmbed{
 			{
 				Title:       embedTitle,
@@ -317,6 +321,9 @@ func buildSummaryEmbeds(
 				uptimePct = (float64(r.UpChecks) / float64(r.Checks)) * 100
 			}
 			em := uptimeStatusEmoji(uptimePct)
+			if r.Checks == 0 {
+				em = "⚪"
+			}
 			fields = append(fields, &discordgo.MessageEmbedField{
 				Name:   embedFieldName(em, shortSiteLabel(r.URL)),
 				Value:  embedFieldValue(r, uptimePct),

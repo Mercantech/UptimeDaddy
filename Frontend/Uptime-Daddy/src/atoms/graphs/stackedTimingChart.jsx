@@ -1,138 +1,45 @@
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  ResponsiveContainer,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from "recharts";
-import { Segment, Form, Input } from "semantic-ui-react";
-import { useState, useMemo } from "react";
-import { measurementToStackSegments } from "../../util/measurementTimingSegments.js";
+import { useState } from "react";
+import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { measurementToStackSegments } from "../../util/measurementTimingSegments";
 
-export { measurementToStackSegments };
-
-const STACK_META = [
-  { key: "dns", label: "DNS-opslag", fill: "#408A71" },
-  { key: "tcp", label: "TCP-forbindelse", fill: "#4c8ec9" },
-  { key: "tls", label: "TLS-handtryk", fill: "#d9a441" },
-  { key: "wait", label: "Ventetid (server)", fill: "#9b59b6" },
-  { key: "download", label: "Download", fill: "#2f6d59" },
+const phases = [
+  ["dns", "DNS-opslag", "var(--strong)"],
+  ["tcp", "TCP-forbindelse", "var(--chart-tcp)"],
+  ["tls", "TLS-handtryk", "var(--chart-tls)"],
+  ["wait", "Ventetid", "var(--chart-wait)"],
+  ["download", "Download", "var(--chart-data)"],
 ];
+const fmt = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 2 });
+const times = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-function StackedTimingChart({ data }) {
-  const { measurements = [] } = data ?? {};
-  /** null = felt midlertidigt tomt (backspace); ellers tal som før. */
-  const [numMeasurements, setNumMeasurements] = useState(5);
-
-  const effectiveRaw =
-    numMeasurements === null ? 5 : Math.max(1, numMeasurements || 1);
-
-  const cappedNum = Math.min(
-    effectiveRaw,
-    Math.max(1, measurements.length)
-  );
-
-  const chartData = useMemo(() => {
-    return measurements.slice(0, cappedNum).map((m, i) => {
-      const seg = measurementToStackSegments(m);
-      return {
-        name: `Måling ${i + 1}`,
-        ...seg,
-        total: seg.dns + seg.tcp + seg.tls + seg.wait + seg.download,
-      };
-    });
-  }, [measurements, cappedNum]);
-
-  const renderTooltip = ({ active, payload }) => {
-    if (!active || !payload?.length) return null;
-    const row = payload[0]?.payload;
-    if (!row) return null;
-    return (
-      <div
-        style={{
-          backgroundColor: "#091413",
-          border: "1px solid #2f6d59",
-          borderRadius: 6,
-          padding: "10px 12px",
-          color: "#B0E4CC",
-          fontSize: 13,
-        }}
-      >
-        <div style={{ fontWeight: 700, marginBottom: 8 }}>{row.name}</div>
-        {STACK_META.map(({ key, label, fill }) => (
-          <div key={key} style={{ display: "flex", justifyContent: "space-between", gap: 16, marginBottom: 4 }}>
-            <span style={{ color: fill }}>{label}</span>
-            <span>{Number(row[key] ?? 0).toFixed(2)} ms</span>
-          </div>
-        ))}
-        <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid #2f6d59", fontWeight: 600 }}>
-          Total: {Number(row.total ?? 0).toFixed(2)} ms
-        </div>
-      </div>
-    );
-  };
-
-  if (!measurements.length) {
-    return (
-      <Segment inverted style={{ marginTop: "2em", backgroundColor: "#091413", border: "1px solid #2f6d59" }}>
-        <h3 style={{ color: "#B0E4CC" }}>Responstid (stablet)</h3>
-        <p style={{ color: "#8aa89c" }}>Ingen målinger endnu — vent på næste ping.</p>
-      </Segment>
-    );
-  }
-
-  return (
-    <Segment inverted style={{ marginTop: "2em", backgroundColor: "#091413", border: "1px solid #2f6d59" }}>
-      <h3 style={{ color: "#B0E4CC", marginBottom: "0.25em" }}>Responstid (stablet pr. fase)</h3>
-      <p style={{ color: "#8aa89c", fontSize: "0.9rem", marginBottom: "1em", maxWidth: "52rem" }}>
-        Hver søjle er én måling. Farverne viser faserne fra curl (DNS → TCP → TLS → ventetid til første byte → download).
-        Værdierne er afledt af kumulative tidsstempler, så højden svarer til den samlede responstid.
-      </p>
-      <Form inverted>
-        <Form.Field style={{ maxWidth: 280 }}>
-          <label style={{ color: "#B0E4CC" }}>Antal seneste målinger</label>
-          <Input
-            type="number"
-            value={numMeasurements === null ? "" : cappedNum}
-            onChange={(e, { value }) => {
-              if (value === "") {
-                setNumMeasurements(null);
-                return;
-              }
-              const n = parseInt(value, 10);
-              if (Number.isFinite(n)) setNumMeasurements(n);
-            }}
-            min={1}
-            max={measurements.length}
-            style={{ backgroundColor: "#0B1D19", border: "1px solid #2f6d59", color: "#B0E4CC" }}
-            input={{ style: { backgroundColor: "#0B1D19", color: "#B0E4CC" } }}
-          />
-        </Form.Field>
-      </Form>
-      <ResponsiveContainer width="100%" height={360}>
-        <BarChart data={chartData} margin={{ top: 16, right: 12, left: 4, bottom: 8 }}>
-          <CartesianGrid stroke="#2f6d59" strokeDasharray="3 3" />
-          <XAxis dataKey="name" stroke="#B0E4CC" tick={{ fill: "#B0E4CC", fontSize: 12 }} />
-          <YAxis
-            label={{ value: "ms", angle: 0, position: "insideTopLeft", fill: "#B0E4CC", offset: 10 }}
-            stroke="#B0E4CC"
-            tick={{ fill: "#B0E4CC" }}
-          />
-          <Tooltip content={renderTooltip} cursor={{ fill: "#1a2e28" }} />
-          <Legend
-            wrapperStyle={{ color: "#B0E4CC", paddingTop: 12 }}
-            formatter={(value) => <span style={{ color: "#B0E4CC" }}>{value}</span>}
-          />
-          {STACK_META.map(({ key, label, fill }) => (
-            <Bar key={key} dataKey={key} name={label} stackId="timing" fill={fill} barSize={28} />
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
-    </Segment>
-  );
+export default function StackedTimingChart({ measurements, detailed }) {
+  const [count, setCount] = useState("30");
+  const limit = Math.min(300, measurements.length);
+  const items = measurements.slice(0, Math.min(limit, Math.max(1, Number(count)))).reverse().map(m => ({
+    ...measurementToStackSegments(m), total: m.totalTimeMs,
+    label: times.format(new Date(m.createdAt)), at: new Date(m.createdAt).toLocaleString("da-DK"),
+  }));
+  const series = detailed ? phases : [["total", "Svartid", "var(--strong)"]];
+  if (!items.length) return <p className="ud-meta">Ingen målinger i perioden.</p>;
+  return <section className="ud-chart ud-stack">
+    <div className="ud-between"><h3>Svartid i millisekunder</h3>
+      <label className="ud-actions">Seneste målinger
+        <input type="number" min="1" max={limit} value={count === "" ? count : Math.min(limit, Number(count))}
+          onChange={e => setCount(e.target.value)} onBlur={() => setCount(String(items.length))}/>
+      </label>
+    </div>
+    <ResponsiveContainer width="100%" height={215}>
+      <BarChart data={items} margin={{top: 10, left: -9, right: 12}}>
+        <CartesianGrid stroke="var(--stroke)" vertical={false}/>
+        <XAxis dataKey="label" minTickGap={30} tickLine={false} axisLine={false} stroke="var(--quiet)" fontSize={12}/>
+        <YAxis axisLine={false} tickLine={false} stroke="var(--quiet)" fontSize={12}/>
+        <Tooltip cursor={{ fill: "var(--pale)" }} labelFormatter={(_, payload) => payload?.[0]?.payload?.at}
+          formatter={value => fmt.format(value) + " ms"}
+          contentStyle={{backgroundColor:"var(--bg)", borderColor:"var(--stroke)", borderRadius:"var(--r)", fontSize:13}}/>
+        {series.map(([key,name,color]) => <Bar key={key} name={name} dataKey={key} stackId="timing"
+          fill={color} maxBarSize={34} isAnimationActive={false}/>)}
+      </BarChart>
+    </ResponsiveContainer>
+    <div className="ud-actions">{series.map(([key,name,color]) => <small key={key}><i style={{ background: color }}/>{name}</small>)}</div>
+  </section>;
 }
-
-export default StackedTimingChart;

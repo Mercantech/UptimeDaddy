@@ -16,7 +16,7 @@ namespace UptimeDaddy.API.Services
         }
 
         public async Task<MqttPingPreviewResponseDto?> SendPreviewPingAsync(
-            string url,
+            CheckTask task,
             CancellationToken cancellationToken = default)
         {
             var requestId = Guid.NewGuid().ToString();
@@ -31,10 +31,10 @@ namespace UptimeDaddy.API.Services
 
             try
             {
-                await _mqttPublishService.PublishPingPreviewAsync(requestId, url);
+                await _mqttPublishService.PublishPingPreviewAsync(requestId, task);
 
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(18));
 
                 using var registration = timeoutCts.Token.Register(() =>
                 {

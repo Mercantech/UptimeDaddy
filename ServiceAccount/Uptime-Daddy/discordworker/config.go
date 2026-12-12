@@ -46,8 +46,5 @@ func LoadConfig() (*Config, error) {
 	if c.MqttHost == "" {
 		return nil, fmt.Errorf("MQTT_HOST skal være sat")
 	}
-	if c.DiscordBotToken == "" {
-		return nil, fmt.Errorf("DISCORD_BOT_TOKEN skal være sat")
-	}
 	return c, nil
 }

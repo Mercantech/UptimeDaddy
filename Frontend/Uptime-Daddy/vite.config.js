@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import process from 'node:process'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
@@ -36,5 +37,6 @@ export default defineConfig({
   },
   server: {
     allowedHosts: ['.mercantec.tech', 'localhost'],
+    proxy: { '/api': { target: process.env.UD_DEV_API || 'http://localhost:8080', changeOrigin: true } },
   },
 })

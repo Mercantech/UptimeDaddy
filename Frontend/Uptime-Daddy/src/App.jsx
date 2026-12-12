@@ -1,117 +1,152 @@
-import { useState, useEffect, useRef } from "react";
-import { Container } from "semantic-ui-react";
-import Navbar from "./molecules/navbar/navbar";
-import Table from "./molecules/table/table";
-import Cards from "./atoms/cards/cards";
-import Register from "./pages/register/register";
-import SearchWebsite from "./molecules/searchWebsite";
-import { getAuthPayload } from "./util/auth";
-import { API_URL, fetchCall } from "./util/api.jsx";
-import CreditsBanner from "./components/CreditsBanner";
+import { Band, MonitorIcon, State } from "./MonitorStatus";
+import { percent } from "./util/percent";
+import { lazy, useState } from "react";
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
+import {
+  Activity, ChevronRight, CircleCheck, Filter, Plus, RefreshCw, Search, TriangleAlert,
+} from "lucide-react";
+import { useWorkspace } from "./workspace";
+import { useResource } from "./util/useResource";
+import { OperationsSummary } from "./operations/OperationsPage";
+import "./monitors.css";
 
-const DASHBOARD_POLL_MS = Number(import.meta.env.VITE_DASHBOARD_POLL_MS) || 30_000;
+const MonitorEditor = lazy(() => import("./checks/MonitorEditor"));
+const MonitorDetails = lazy(() => import("./MonitorDetails"));
 
-function App() {
-  const [showRegister, setShowRegister] = useState(false);
-  const [monitors, setMonitors] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshSignal, setRefreshSignal] = useState(0);
-  const pollQuietRef = useRef(false);
-
-  const authPayload = getAuthPayload();
-  const userId = authPayload?.userId;
-
-  function calculateCards(monitorList) {
-    let totalMeasurements = 0;
-    let monitorsUp = 0;
-    if (Array.isArray(monitorList)) {
-      for (const m of monitorList) {
-        totalMeasurements += m.rollup?.totalChecks ?? 0;
-        if (m.rollup?.isUp) monitorsUp += 1;
-      }
-    }
-
-    const uptimePercentStr =
-      Array.isArray(monitorList) && monitorList.length > 0
-        ? ((monitorsUp / monitorList.length) * 100).toLocaleString("da-DK", {
-            maximumFractionDigits: 4,
-            minimumFractionDigits: 1,
-          })
-        : "0";
-
-    return [
-      { header: monitorList?.length ?? 0, description: "Active Projects", icon: "circle check" },
-      { header: totalMeasurements, description: "Total Checks", icon: "chart bar" },
-      { header: `${uptimePercentStr}%`, description: "Uptime %", icon: "chart bar" },
-    ];
-  }
-
-  const handleWebsiteDataChanged = () => {
-    pollQuietRef.current = false;
-    setRefreshSignal((previous) => previous + 1);
-  };
-
-  const patchMonitor = (updated) => {
-    setMonitors((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
-  };
-
-  useEffect(() => {
-    pollQuietRef.current = false;
-  }, [userId]);
-
-  useEffect(() => {
-    if (!userId) return;
-
-    const loadData = async () => {
-      const quiet = pollQuietRef.current;
-      try {
-        if (!quiet) setLoading(true);
-        const data = await fetchCall({
-          url: `${API_URL}/Monitors/user/${userId}/with-measurements`,
-        });
-        setMonitors(Array.isArray(data) ? data : []);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        if (!quiet) setLoading(false);
-        pollQuietRef.current = true;
-      }
-    };
-
-    loadData();
-  }, [userId, refreshSignal]);
-
-  useEffect(() => {
-    if (!userId || DASHBOARD_POLL_MS < 5000) return;
-
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      setRefreshSignal((n) => n + 1);
-    }, DASHBOARD_POLL_MS);
-
-    return () => window.clearInterval(id);
-  }, [userId]);
-
-  if (showRegister) {
-    return <Register onSwitchToDashboard={() => setShowRegister(false)} />;
-  }
-
-  return (
-    <>
-      <Navbar />
-      <Container fluid className="dashboard-page">
-        <SearchWebsite onWebsiteAdded={handleWebsiteDataChanged} />
-        <Cards items={calculateCards(monitors)} />
-        <Table
-          monitorData={monitors}
-          loading={loading}
-          onDataChanged={handleWebsiteDataChanged}
-          onMonitorPatched={patchMonitor}
-        />
-        <CreditsBanner />
-      </Container>
-    </>
-  );
+function clock(value) {
+  return value?.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-export default App;
+function Period({ hours, setHours }) {
+  return <div className="ud-period" role="group" aria-label="Periode for oppetid">
+    {[24,168,720].map(h => <button key={h} aria-pressed={hours === h} onClick={() => setHours(h)}>
+      {h === 24 ? "24 timer" : (h / 24) + " dage"}
+    </button>)}
+  </div>;
+}
+
+function MonitorList({ rows, hours, search }) {
+  return <section className="ud-monitors" aria-label="Monitorer">
+    <div className="ud-service ud-head">
+      <span>Monitor</span><span>Status</span><span className="ud-strip">Historik</span>
+      <span className="ud-ms">Svartid</span><span>Oppetid</span><span className="ud-adj">Justeret</span><span className="ud-cover">Dækning</span><span/>
+    </div>
+    {rows.map(m => {
+      const summary = m.rollup;
+      const failed = m.paths.find(path => path.isUp === false);
+      const reason = failed?.latestMeasurement?.errorReason;
+      const description = failed ? [failed.displayLabel || failed.path, reason || (failed.latestStatusCode ? "HTTP " + failed.latestStatusCode : "Fejl")].filter(Boolean).join(" – ") : null;
+      return <Link key={m.id} className="ud-service" to={"/monitors/" + m.id + search} state={{ from: location.pathname + search }}>
+        <span className="ud-svc-name">
+          <strong>{m.hasFavicon && <MonitorIcon id={m.id}/>}{m.baseUrl}</strong>
+          {description && <small className="ud-down">{description}</small>}
+          {m.sslWarning && <small className="ud-maint"><TriangleAlert/> Certifikatet udløber snart</small>}
+        </span>
+        <State summary={summary}/>
+        <span className="ud-strip"><Band summary={summary} hours={hours}/></span>
+        <span className="ud-ms">{summary.latestTotalTimeMs == null || summary.isUp == null ? "—" : Math.round(summary.latestTotalTimeMs) + " ms"}</span>
+        <span>{percent(summary.uptimePercent)}</span>
+        <span className="ud-adj">{percent(summary.adjustedUptimePercent)}</span>
+        <span className="ud-cover">{percent(summary.coveragePercent)}</span><ChevronRight/>
+      </Link>;
+    })}
+    {!rows.length && <p className="ud-note">Ingen monitorer matcher dit filter.</p>}
+    <details className="ud-key">
+      <summary>Sådan beregnes oppetid</summary>
+      <p>Oppetid er andelen af den målte tid, hvor alle tjek var i drift. Justeret oppetid udelader planlagt vedligehold. Dækningen viser, hvor meget af perioden der findes data for.</p>
+      <p>Grøn viser drift, rød viser fejl, og grå viser manglende data. Åbn en monitor for at se alle målinger.</p>
+    </details>
+  </section>;
+}
+
+function Overview({ monitors, operations }) {
+  const up = monitors.filter(m => m.rollup.isUp === true).length;
+  const cases = operations.alerts?.length;
+  const allGood = up === monitors.length && monitors.length > 0 && !monitors.some(m => m.rollup.maintenanceNow);
+  return <>
+    <OperationsSummary operations={operations}/>
+    {allGood && cases === 0 && !operations.loading && <div className="ud-state ud-up"><CircleCheck/>Alle tjenester i drift</div>}
+    <div className="ud-stats">
+      <Link to="/monitors"><small>I drift nu</small><strong>{up} af {monitors.length}</strong></Link>
+      <Link to="/incidents"><small>Aktive sager</small><strong>{operations.loading || operations.error ? "—" : cases ?? "—"}</strong></Link>
+      <Link to="/on-call"><small>På vagt</small><strong>{operations.loading || operations.error ? "—" : operations.onCall || "Ingen"}</strong></Link>
+    </div>
+  </>;
+}
+
+export default function App({ list = false }) {
+  const { workspace, canEdit } = useWorkspace();
+  const operations = useOutletContext();
+  const { monitorId } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const hours = [168,720].includes(Number(params.get("hours"))) ? Number(params.get("hours")) : 24;
+  const query = params.get("q") || "";
+  const faults = params.has("faults");
+  const [editing, setEditing] = useState(null);
+  const path = monitorId ? "/Monitors/" + encodeURIComponent(monitorId) : "/Monitors/dashboard";
+  const { data, updated, error, loading, refresh } = useResource(path + "?hours=" + hours, true);
+  const monitors = Array.isArray(data) ? data : [];
+  const search = params.size ? "?" + params.toString() : "";
+  function change(key, value) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true, state: history.state?.usr });
+  }
+
+  const rows = monitors.filter(m =>
+    (!faults || m.rollup.isUp === false) &&
+    [m.baseUrl, ...m.paths.flatMap(p => [p.path, p.displayLabel, p.checkType])].some(
+      text => text?.toLowerCase().includes(query.trim().toLowerCase())
+    )
+  ).sort((a,b) => Number(a.rollup.isUp !== false) - Number(b.rollup.isUp !== false));
+
+  const newButton = canEdit && <button className="ud-primary" onClick={() => setEditing({ monitor: null })}><Plus/>Ny monitor</button>;
+  const period = <Period hours={hours} setHours={value => change("hours", value)}/>;
+  const update = () => { void refresh(); void operations.refresh(); };
+
+  return <>
+    {!monitorId && <div className="ud-titleline">
+      <h1>{list ? "Monitorer" : "Driftsoverblik"}</h1>
+      <div className="ud-actions">
+        <small>{workspace.name}{updated && " kl. " + clock(updated)}</small>
+        <button className="ud-plain ud-refresh" title="Opdatér" aria-label="Opdatér" onClick={update}><RefreshCw/></button>
+        {list && newButton}
+      </div>
+    </div>}
+    {error && <div role="alert" className="ud-error">
+      {updated ? "Viser senest kendte data kl. " + clock(updated) + ". " : ""}{error}
+      {monitorId && <Link to="/monitors">Alle monitorer</Link>}<button onClick={update}>Prøv igen</button>
+    </div>}
+    {loading && <p role="status">Henter målinger…</p>}
+    {monitorId && data && <MonitorDetails monitor={data} period={period} hours={hours} search={search}
+      onEdit={() => setEditing({ monitor: data })} onChange={update}/>}
+    {!monitorId && data && <>
+      {!list && <Overview monitors={monitors} operations={operations}/>}
+      {monitors.length ? <>
+        <div className="ud-toolbar">
+          {period}
+          <div className="ud-actions">
+            <label className="ud-filter">
+              <Search/>
+              <input aria-label="Søg i monitorer" type="search" value={query} placeholder="Søg i monitorer" onChange={e => change("q", e.target.value)}/>
+            </label>
+            <button aria-pressed={faults} className="ud-faults" onClick={() => change("faults", !faults && 1)}><Filter/>Kun fejl</button>
+          </div>
+        </div>
+        <MonitorList rows={rows} hours={hours} search={search}/>
+      </> : <section className="ud-empty">
+        <Activity/><h2>Ingen monitorer endnu</h2>
+        <p>{canEdit ? "Tilføj et website eller et andet tjek for at følge driften her." : "Når dit team har oprettet en monitor, kan du følge den her."}</p>
+        {!list && newButton}
+      </section>}
+    </>}
+    {canEdit && editing && <MonitorEditor monitor={editing.monitor} onClose={() => setEditing(null)}
+      onSaved={saved => {
+        setEditing(null);
+        if (!editing.monitor && saved?.id) navigate("/monitors/" + saved.id);
+        else update();
+      }}/>}
+  </>;
+}

@@ -20,36 +20,18 @@ namespace UptimeDaddy.API.Controllers
             _monitorStatusAlertService = monitorStatusAlertService;
         }
 
-        [HttpPost]
-        public async Task<IActionResult> Create([FromBody] Models.Measurement measurement)
-        {
-            var exists = await _context.MonitorPaths
-                .AnyAsync(p => p.Id == measurement.MonitorPathId);
-
-            if (!exists)
-                return BadRequest("Monitor-sti findes ikke (måske slettet)");
-
-            _context.Measurements.Add(measurement);
-            await _context.SaveChangesAsync();
-
-            await _monitorStatusAlertService.ProcessNewMeasurementsAsync(
-                _context,
-                new[] { measurement },
-                HttpContext.RequestAborted);
-
-            return Ok(measurement);
-        }
-
         [HttpGet]
         public async Task<IActionResult> Get()
         {
-            var measurements = await _context.Measurements
+            var measurements = await _context.Measurements.Where(m=>m.MonitorPath.Monitor.UserId == User.WorkspaceId())
                 .OrderByDescending(m => m.CreatedAt)
+                .Take(1000)
                 .Select(m => new
                 {
                     id = m.Id,
                     monitorPathId = m.MonitorPathId,
                     statusCode = m.StatusCode,
+                    m.Succeeded, m.ErrorReason, m.Observation,
                     dnsLookupMs = m.DnsLookupMs,
                     connectMs = m.ConnectMs,
                     tlsHandshakeMs = m.TlsHandshakeMs,
@@ -66,21 +48,24 @@ namespace UptimeDaddy.API.Controllers
         [HttpGet("path/{monitorPathId:long}")]
         public async Task<IActionResult> GetByPath(long monitorPathId, [FromQuery] int? hours)
         {
-            var query = _context.Measurements
+            var query = _context.Measurements.Where(m=>m.MonitorPath.Monitor.UserId == User.WorkspaceId())
                 .Where(m => m.MonitorPathId == monitorPathId);
 
             if (hours.HasValue)
             {
-                var fromTime = DateTime.UtcNow.AddHours(-hours.Value);
+                var fromTime = DateTime.UtcNow.AddHours(-Math.Clamp(hours.Value,1,24*366));
                 query = query.Where(m => m.CreatedAt >= fromTime);
             }
 
             var measurements = await query
+                .OrderByDescending(m => m.CreatedAt)
+                .Take(5000)
                 .OrderBy(m => m.CreatedAt)
                 .Select(m => new
                 {
                     createdAt = m.CreatedAt,
                     statusCode = m.StatusCode,
+                    m.Succeeded, m.ErrorReason, m.Observation,
                     dnsLookupMs = m.DnsLookupMs,
                     connectMs = m.ConnectMs,
                     tlsHandshakeMs = m.TlsHandshakeMs,
@@ -96,13 +81,14 @@ namespace UptimeDaddy.API.Controllers
         [HttpGet("path/{monitorPathId:long}/latest")]
         public async Task<IActionResult> GetLatestByPath(long monitorPathId)
         {
-            var latestMeasurement = await _context.Measurements
+            var latestMeasurement = await _context.Measurements.Where(m=>m.MonitorPath.Monitor.UserId == User.WorkspaceId())
                 .Where(m => m.MonitorPathId == monitorPathId)
                 .OrderByDescending(m => m.CreatedAt)
                 .Select(m => new
                 {
                     monitorPathId = m.MonitorPathId,
                     statusCode = m.StatusCode,
+                    m.Succeeded, m.ErrorReason, m.Observation,
                     totalTimeMs = m.TotalTimeMs,
                     createdAt = m.CreatedAt
                 })

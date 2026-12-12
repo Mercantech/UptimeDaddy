@@ -1,5 +1,5 @@
 using System.Net;
-using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using UptimeDaddy.API.Data;
 using UptimeDaddy.API.Models;
@@ -24,55 +24,62 @@ namespace UptimeDaddy.API.Services
             _dashboardService = dashboardService;
         }
 
-        public async Task<BoardSharePreview?> GetSharePreviewAsync(string publicId, CancellationToken cancellationToken = default)
+        public async Task<DashboardBoard?> FindAsync(string id, string? host, CancellationToken ct)
         {
-            if (string.IsNullOrWhiteSpace(publicId))
-                return null;
-
-            var normalized = publicId.Trim().ToLowerInvariant();
-            DashboardBoard? board = null;
-
-            if (!string.IsNullOrEmpty(normalized))
+            var normalized = id.Trim().ToLowerInvariant();
+            var boards = _context.DashboardBoards.AsNoTracking().Include(x=>x.Items).Where(x=>x.IsPublished);
+            if (normalized=="by-domain" && host!=null)
             {
-                board = await _context.DashboardBoards
-                    .AsNoTracking()
-                    .Include(b => b.Items)
-                    .FirstOrDefaultAsync(b => b.Name == normalized && b.IsPublished, cancellationToken);
+                var domain = host.ToLowerInvariant();
+                return await boards.FirstOrDefaultAsync(b=>_context.BoardProfiles
+                    .Any(p=>p.BoardId==b.Id && p.VerifiedAt!=null && p.Domain==domain),ct);
             }
-
-            if (board == null)
-            {
-                board = await _context.DashboardBoards
-                    .AsNoTracking()
-                    .Include(b => b.Items)
-                    .FirstOrDefaultAsync(b => b.ShareToken == publicId && b.IsPublished, cancellationToken);
-            }
-
-            if (board == null)
-                return null;
-
-            var monitorIds = board.Items.Select(i => i.MonitorId).ToList();
-            var monitors = await _dashboardService.GetDashboardMonitorsByIdsLookupAsync(monitorIds, cancellationToken);
-
-            var overallUp = monitors.Count == 0 || monitors.Values.All(IsMonitorUp);
-            var overallLabel = overallUp ? "Alle systemer operative" : "Delvis nedbrud";
-
-            return new BoardSharePreview(
-                board.Name,
-                board.Name.ToUpperInvariant(),
-                overallUp,
-                overallLabel,
-                monitors.Count);
+            return await boards.Where(b=>b.Name==normalized || b.ShareToken==id)
+                .OrderByDescending(b=>b.ShareToken==id).FirstOrDefaultAsync(ct);
         }
 
-        private static bool IsMonitorUp(object monitor)
+        public sealed record Component(long MonitorId, string DisplayLabel, string Group, string Status, JsonElement Rollup);
+        public async Task<List<Component>> ComponentsAsync(DashboardBoard board, BoardProfile? profile, int hours, CancellationToken ct)
         {
-            var rollup = monitor.GetType().GetProperty("rollup")!.GetValue(monitor);
-            if (rollup == null)
-                return false;
+            var requested = board.Items.Select(x=>x.MonitorId).ToArray();
+            var ids = await _context.Monitors.Where(m=>m.UserId==board.UserId && requested.Contains(m.Id))
+                .Select(m=>m.Id).ToArrayAsync(ct);
+            var data = await _dashboardService.GetDashboardMonitorsByIdsLookupAsync(ids,ct,hours);
+            var items = new List<Component>();
+            foreach (var row in board.Items.OrderBy(x=>x.SortOrder))
+            {
+                if (!data.TryGetValue(row.MonitorId, out var metric)) continue;
+                var rollup = JsonSerializer.SerializeToElement(metric).GetProperty("rollup");
+                var status = rollup.GetProperty("maintenanceNow").GetBoolean() ? "maintenance" :
+                    rollup.GetProperty("isUp").ValueKind switch
+                    {
+                        JsonValueKind.True => "up", JsonValueKind.False => "down", _ => "unknown"
+                    };
+                var label = string.IsNullOrWhiteSpace(row.DisplayLabel) ? $"Tjeneste {items.Count+1}" : row.DisplayLabel;
+                items.Add(new(row.MonitorId,label,profile?.Groups.GetValueOrDefault(row.MonitorId)??"",status,rollup));
+            }
+            return items;
+        }
 
-            var isUp = rollup.GetType().GetProperty("isUp")!.GetValue(rollup);
-            return isUp is bool up && up;
+        public static string Status(List<Component> rows) =>
+            rows.Count==0 ? "empty" : rows.Any(x=>x.Status=="down") ? "down" :
+            rows.Any(x=>x.Status=="maintenance") ? "maintenance" :
+            rows.Any(x=>x.Status=="unknown") ? "unknown" : "up";
+
+        public static string Label(string status) => status switch
+        {
+            "empty"=>"Ingen overvågning", "up"=>"Alle systemer i drift", "maintenance"=>"Vedligeholdelse",
+            "down"=>"Driftsforstyrrelser", _=>"Mangler målinger"
+        };
+
+        public async Task<BoardSharePreview?> GetSharePreviewAsync(string publicId, CancellationToken cancellationToken = default, string? host = null)
+        {
+            var board = await FindAsync(publicId,host,cancellationToken);
+            if (board == null) return null;
+            var profile = await _context.BoardProfiles.AsNoTracking().SingleOrDefaultAsync(p=>p.BoardId==board.Id,cancellationToken);
+            var items = await ComponentsAsync(board,profile,24,cancellationToken);
+            var status = Status(items);
+            return new BoardSharePreview(board.Name,profile?.Title??board.Name,status=="up",Label(status),items.Count);
         }
 
         public static string BuildSocialHtml(
@@ -122,12 +129,11 @@ namespace UptimeDaddy.API.Services
 
         public static string BuildOgImageSvg(BoardSharePreview preview)
         {
-            var boardName = EscapeSvg(preview.DisplayName);
+            var boardName = EscapeSvg(preview.DisplayName.Length>22 ? preview.DisplayName[..21]+"…" : preview.DisplayName);
             var statusLabel = EscapeSvg(preview.OverallLabel);
             var componentLabel = EscapeSvg($"{preview.ComponentCount} komponenter");
             var statusColor = preview.OverallUp ? "#4ea584" : "#d4a054";
             var statusGlow = preview.OverallUp ? "#1f8b68" : "#8a5a2f";
-            var segments = BuildSegmentBars(preview.OverallUp);
 
             return $"""
                 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="UptimeDaddy status for {boardName}">
@@ -153,47 +159,17 @@ namespace UptimeDaddy.API.Services
                   <rect x="28" y="28" width="1144" height="574" rx="28" fill="none" stroke="#2f6d59" stroke-width="2"/>
                   <rect x="56" y="56" width="1088" height="518" rx="22" fill="#0b1d19" stroke="#1e3d34"/>
                   <text x="88" y="118" fill="#6d9084" font-family="Segoe UI, system-ui, sans-serif" font-size="28" font-weight="600" letter-spacing="4">UPTIMEDADDY</text>
-                  <text x="88" y="210" fill="#e8fff6" font-family="Segoe UI, system-ui, sans-serif" font-size="84" font-weight="700">{boardName}</text>
-                  <text x="88" y="262" fill="#8aa89c" font-family="Segoe UI, system-ui, sans-serif" font-size="30">Live status page</text>
+                  <text x="88" y="210" fill="#e8fff6" font-family="Segoe UI, system-ui, sans-serif" font-size="66" font-weight="700">{boardName}</text>
+                  <text x="88" y="262" fill="#8aa89c" font-family="Segoe UI, system-ui, sans-serif" font-size="30">Aktuel driftsstatus</text>
                   <rect x="88" y="300" width="360" height="58" rx="29" fill="{statusGlow}" opacity="0.35"/>
                   <rect x="88" y="300" width="360" height="58" rx="29" fill="none" stroke="{statusColor}" stroke-width="2"/>
                   <circle cx="122" cy="329" r="10" fill="{statusColor}" filter="url(#glow)"/>
                   <text x="148" y="338" fill="{statusColor}" font-family="Segoe UI, system-ui, sans-serif" font-size="28" font-weight="700">{statusLabel}</text>
                   <text x="88" y="410" fill="#9bcbb8" font-family="Segoe UI, system-ui, sans-serif" font-size="26">{componentLabel}</text>
-                  {segments}
                   <rect x="88" y="470" width="1024" height="12" rx="6" fill="#132821"/>
-                  <text x="88" y="540" fill="#408a71" font-family="Segoe UI, system-ui, sans-serif" font-size="22">uptime monitoring · mercantec</text>
-                  <rect x="930" y="88" width="182" height="182" rx="36" fill="url(#accent)" opacity="0.18"/>
-                  <path d="M1002 138 L1048 184 L1002 230 L956 184 Z" fill="none" stroke="#4ea584" stroke-width="8" stroke-linejoin="round"/>
-                  <circle cx="1002" cy="184" r="22" fill="#4ea584"/>
+                  <text x="88" y="540" fill="#408a71" font-family="Segoe UI, system-ui, sans-serif" font-size="22">Driftsovervågning · Mercantec</text>
                 </svg>
                 """;
-        }
-
-        private static string BuildSegmentBars(bool overallUp)
-        {
-            var sb = new StringBuilder();
-            const int count = 24;
-            const int startX = 88;
-            const int y = 430;
-            const int width = 18;
-            const int gap = 8;
-            var upColor = "#4ea584";
-            var downColor = "#8a5a2f";
-            var emptyColor = "#1a302b";
-
-            for (var i = 0; i < count; i++)
-            {
-                var x = startX + i * (width + gap);
-                var filled = overallUp ? i < 22 : i < 14;
-                var partial = !overallUp && i is >= 14 and < 18;
-                var color = filled ? upColor : partial ? downColor : emptyColor;
-                var height = filled ? 26 : partial ? 18 : 12;
-                var rectY = y + (26 - height);
-                sb.Append($"<rect x=\"{x}\" y=\"{rectY}\" width=\"{width}\" height=\"{height}\" rx=\"4\" fill=\"{color}\"/>");
-            }
-
-            return sb.ToString();
         }
 
         private static string EscapeSvg(string value) =>

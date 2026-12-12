@@ -1,112 +1,43 @@
-# HTTP Requester
+# Måletjenesten i Ruby
 
-A lightweight monitoring service that fetches targets from an API, performs periodic HTTP requests, and reports results via MQTT.
+Kør hele stakken via Compose i projektets rod. Til en separat måletjeneste i Docker bruges `HTTP/docker-compose.yaml`. API og Mosquitto skal være tilgængelige på et betroet privat net. Den separate Compose-fil bruger de lokale porte 8080 og 11883 som standard.
 
----
+## Konfiguration
 
-## 🚀 Overview
+| Variabel | Funktion |
+| --- | --- |
+| `API_HOST`, `PORT_WEBSITES` | Internt værtsnavn og port til .NET. Standard i rodfilen er `uptimedaddy-api` og `8080`. |
+| `WORKER_KEY` | Samme tilfældige tjenestenøgle på API og Ruby, mindst 32 tegn. |
+| `WORKER_KEY_FILE` | Alternativ sti til en nøglefil, hvis miljøvariablen er tom. |
+| `MQTT_HOST`, `MQTT_PORT` | Internt værtsnavn og port til broker. Standard i rodfilen er `mqtt` og `1883`. |
+| `MAX_THREADS` | Samtidige aktive tjek, standard 5. Forhåndstest har to egne tråde. |
+| `HTTP_CHECK_MAX_ATTEMPTS` | Antal forsøg, standard 3. POST og forhåndstest udføres kun én gang. |
+| `HTTP_CHECK_RETRY_DELAY_SEC_MIN`, `HTTP_CHECK_RETRY_DELAY_SEC_MAX` | Pausen mellem forsøg er som standard 5–10 sekunder. |
+| `HTTP_ALLOWED_HOSTS` | Kun til isoleret test. Kommaseparerede, eksakte værtsnavne på interne testservere. Tom i normal drift. |
 
-**HTTP Requester** is a background service designed to:
+## Måleformat version 2
 
-- Retrieve a list of websites (targets) from an external API  
-- Perform HTTP requests to those targets at defined intervals  
-- Send the results back to a backend system using MQTT  
-- Dynamically update its configuration by listening to incoming MQTT messages
+Ruby henter opgaver fra `GET /api/Monitors` med headeren `X-Worker-Key`. API'et returnerer kun aktive opgaver uden heartbeat. Et job har eget `id`, `monitorId`, `configVersion`, `intervalTime` i sekunder, `checkType`, `fullUrl` og `options`. Uændrede tjek beholder deres næste måletid. Efter en afbrydelse eller besked på `uptime/monitors/+` opdateres hele listen. Derudover genindlæses den hvert minut.
 
----
+- Web og API understøtter GET, HEAD, OPTIONS og POST uden forespørgselsindhold. HEAD kan kun bruges uden indholdsvalidering. Ved tekst- og JSON-krav er grænsen for svarindhold 1 MiB.
+- DNS kan kontrollere en forventet IPv4- eller IPv6-adresse. TCP tjekker forbindelse til den valgte port. TLS kontrollerer tillidskæde, værtsnavn og certifikatets gyldighed. Nært forestående udløb vises separat fra nedetid.
+- Hvert tjek har egne regler, også når adresserne er ens. Ruby publicerer til `uptime/measurements` med et unikt `sample_id`, UTC-måletid, konfigurationsversion og måleresultat. HTTP-status og samlet udfald gemmes særskilt.
+- Forhåndstest bruger `uptime/ping/requests` og `uptime/ping/responses` og gemmes ikke som målinger.
+- .NET håndterer heartbeat direkte via `POST /api/heartbeat` og headeren `X-Heartbeat-Key`. Nøglen udleveres ved oprettelse eller rotation og skal opbevares sikkert af jobbet.
 
-## ⚙️ How It Works
+Med `MEASUREMENT_SPOOL` gemmer Ruby uafsendte målinger på disk. Standardopsætningen i roden bruger et vedvarende volumen på `/var/spool/uptimedaddy`. En genstart genbruger målingens `sample_id`, og filen slettes efter brokerens PUBACK. Kvitteringen dækker brokeren og garanterer ikke lagring i databasen. Uden en skrivbar mappe bruges hukommelsen. Kontrollér tidsstempler og dækning efter en genstart.
 
-1. The service fetches a list of targets from an API  
-2. Each target includes:
-   - URL  
-   - Request interval  
-3. The service periodically sends HTTP requests to each target  
-4. Results are published as MQTT messages  
-5. The service listens for incoming MQTT messages to:
-   - Add/remove targets  
-   - Change configuration in real-time  
----
+## Test
 
-## 📡 MQTT Communication
-
-### Publish
-
-The service publishes request results:
-
-- Status codes  
-- Response times 
-- favicons 
-
-### Subscribe
-
-The service listens for updates:
-
-- Add/remove/update targets
-- quick ping page  
-
-
-### How to run
-
-To run `http_requester`, you need a machine with Docker installed.
-
-Create a `.env` file with the following values:
-
-ADMIN_EMAIL=your_admin_email
-
-ADMIN_PASSWORD=your_admin_password
-
-HOST=your_server_hostname_or_ip
-
-PORT_ACCOUNT=your_account_api_port
-
-PORT_WEBSITES=your_website_api_port
-
-MAX_THREADS= empty
-
-PORT_MQTT=your_mqtt_port
-
-Optional — HTTP-check retry (mislykkede forsøg / ikke-2xx før alarm):
-
-HTTP_CHECK_MAX_ATTEMPTS=3
-
-HTTP_CHECK_RETRY_DELAY_SEC_MIN=5
-
-HTTP_CHECK_RETRY_DELAY_SEC_MAX=10
-
-
-Make sure to reference the `.env` file in your `docker-compose.yml`.
-
-Build and start the application with:
-docker compose build
-docker compose up
-
-The application should now be running.
-
----
-
-## Tests (RSpec)
-
-Specs live under `http_requester/spec/` in folders that mirror `lib/`:
-
-- `spec/models/` — `Page`, `PageHandler`, `State`, `ImmediatePingWorker`, …
-- `spec/services/` — `CurlService`, `FaradayService`, …
-
-Examples follow **Arrange–Act–Assert** (`# Arrange` / `# Act` / `# Assert`).
-
-From `http_requester/`:
-
-```bash
-bundle install
-bundle exec rspec
+```sh
+docker build -t udd-checks-spec ./HTTP/http_requester
+docker run --rm --network none udd-checks-spec bundle exec rspec --format documentation
 ```
 
-Hvis `Gemfile.lock` er ude af sync med RubyGems (Bundler exit 41), regenerér den **på en maskine med Ruby**:
+Testene benytter lokale svar, inklusive en midlertidig HTTP-server, og kræver ingen eksterne mål.
 
-```bash
-cd http_requester
-bundle lock
-bundle install
-```
+## Lokal prøve med HTTP 200 og 503
 
-CI: workflow **CI · Ruby HTTP worker (RSpec)** (`.github/workflows/ci-http-requester-ruby.yml`) kører ved push/PR når `HTTP/http_requester/` ændres.
+I et særskilt testmiljø sættes `HTTP_ALLOWED_HOSTS=fixture` og `docker-compose.qa.yml` inkluderes sammen med Compose-filerne i roden. Tilføj en monitor på `http://fixture:7000/health`. API-tjekket kan forvente feltet `status` med værdien `healthy`. Stien `/slow` forsinker svaret 400 ms, og `/redirect` svarer 302 til `/health`.
+
+Skift udfald i den samme Compose-stack med `docker compose exec -T fixture ruby /app/server.rb 503` og derefter `docker compose exec -T fixture ruby /app/server.rb 200`. Brug samme `-f`- og projektvalg som ved opstart. Kun et lokalt proceskald kan skifte tilstanden. Testserveren har ingen offentlig rute.

@@ -1,77 +1,55 @@
-const ACCESS_TOKEN_KEY = "accessToken";
-const REFRESH_TOKEN_KEY = "refreshToken";
-const AUTH_TOKEN_KEY = ACCESS_TOKEN_KEY;
+const ACCESS = "uptime.access";
+const REFRESH = "uptime.refresh";
+export const LINK = "uptime.migration";
+export const RETURN = "uptime.return";
+export const getAccessToken = () => sessionStorage.getItem(ACCESS);
+export const getRefreshToken = () => sessionStorage.getItem(REFRESH);
+export const hasAuthToken = () => !!getAccessToken();
 
-function getAuthToken() {
-  return localStorage.getItem(ACCESS_TOKEN_KEY);
+// Eneste læsning af det udgåede lokale login. Dets token må kun bruges til migration/begin.
+export const previousLogin = () => localStorage.getItem("accessToken");
+export function clearPreviousLogin() {
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
 }
 
-function getAccessToken() {
-  return localStorage.getItem(ACCESS_TOKEN_KEY);
+let currentUser = null;
+export function setCurrentUser(user) { currentUser = user; }
+export function getUserId() { return currentUser?.workspaceId; }
+export function getAuthPayload() {
+  if (!currentUser) return null;
+  return { ...currentUser, fullName: currentUser.name, userId: getUserId() };
 }
 
-function getRefreshToken() {
-  return localStorage.getItem(REFRESH_TOKEN_KEY);
+export function setAuthTokens({ access_token, refresh_token }) {
+  if (!access_token) throw new Error("Mercantec Auth returnerede ingen adgang.");
+  sessionStorage.setItem(ACCESS, access_token);
+  if (refresh_token) sessionStorage.setItem(REFRESH, refresh_token);
+  else sessionStorage.removeItem(REFRESH);
 }
 
-function hasAuthToken() {
-  return Boolean(getAccessToken());
-}
-
-function setAuthTokens({ accessToken, refreshToken }) {
-  if (accessToken) {
-    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-  } else {
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
+export function clearAuthTokens() {
+  for (const key of [ACCESS, REFRESH, LINK, RETURN, "uptime.inbox.origin", "mercantec_oauth_state", "mercantec_oauth_verifier"]) {
+    sessionStorage.removeItem(key);
   }
-
-  if (refreshToken) {
-    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-  }
+  clearPreviousLogin();
+  setCurrentUser(null);
 }
 
-function clearAuthTokens() {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
-}
-
-function parseJwtPayload(token) {
-  if (!token) return null;
-
+export function localReturn(path) {
+  // Accepter kun en intern rutesti, også efter browserens normalisering.
+  if (!path?.startsWith("/") || path.startsWith("//")) return "/";
   try {
-    const payloadPart = token.split(".")[1];
-    if (!payloadPart) return null;
-
-    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-    const decoded = atob(padded);
-
-    return JSON.parse(decoded);
-  } catch {
-    return null;
-  }
+    const target = new URL(path, location.origin);
+    if (target.origin !== location.origin || target.pathname.startsWith("//") ||
+        /^\/(login|register|auth)(\/|$)/.test(target.pathname)) return "/";
+    return target.pathname + target.search + target.hash;
+  } catch { return "/"; }
 }
 
-function getAuthPayload() {
-  return parseJwtPayload(getAccessToken());
+export function logout(expired = false) {
+  const back = localReturn(location.pathname + location.search + location.hash);
+  clearAuthTokens();
+  if (expired) sessionStorage.setItem(RETURN, back);
+  location.replace(expired ? "/login?expired=1" : "/login");
 }
-
-function getAuthHeaders() {
-  const token = getAccessToken();
-  return token ? { "Authorization": `Bearer ${token}` } : {};
-}
-
-export {
-  ACCESS_TOKEN_KEY,
-  AUTH_TOKEN_KEY,
-  REFRESH_TOKEN_KEY,
-  getAuthToken,
-  getAccessToken,
-  getRefreshToken,
-  hasAuthToken,
-  setAuthTokens,
-  clearAuthTokens,
-  getAuthPayload,
-  parseJwtPayload,
-  getAuthHeaders,
-};

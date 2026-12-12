@@ -1,7 +1,9 @@
 # Miljø og hemmeligheder
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.dump
+*.pfx
 *.pem
 
 # OS

@@ -1,0 +1,13 @@
+# Tilvælg kun i isolerede lokale tests med HTTP_ALLOWED_HOSTS=fixture.
+services:
+  fixture:
+    image: ruby:3.3
+    networks:
+      - internal
+    read_only: true
+    user: "65534:65534"
+    tmpfs:
+      - /tmp:mode=1777
+    volumes:
+      - ./HTTP/fixture/server.rb:/app/server.rb:ro
+    command: ["ruby", "/app/server.rb"]

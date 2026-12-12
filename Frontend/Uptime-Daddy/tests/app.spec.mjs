@@ -1,0 +1,377 @@
+import { expect, test } from "@playwright/test";
+
+const workspace = { id: 2, name: "Driftsteam", role: "owner", personal: false, canPublish: true };
+const personal = { id: 1, name: "Personligt", role: "owner", personal: true, canPublish: true };
+const profile = {
+  id: 10, name: "Testbruger", email: "test@example.invalid", workspaceId: 2,
+  workspaces: [personal, workspace, { id:3, name:"Læs kun", role:"viewer", personal:false }],
+};
+const alert = { id:42, workspaceId:2, workspace:"Driftsteam", title:"Login svarer ikke", severity:2,
+  affected:["login.example"], impactCount:1, startedAt:new Date(Date.now() - 8 * 60000).toISOString(),
+  owner:"Daniel", canEdit:true, ready:false };
+const measurement = { statusCode:503, totalTimeMs:231, dnsLookupMs:5, connectMs:15, tlsHandshakeMs:26,
+  timeToFirstByteMs:181, succeeded:false, errorReason:"HTTP 503", createdAt:"2026-01-02T03:04:05Z" };
+const monitors = ["login.example", "lup.example", "app.example", "api.example"].map((baseUrl, i) => {
+  const rollup = {
+    totalChecks:1440, isUp:i!==0, segments:Array.from({ length:24 }, (_, j) => i>0 || j<23),
+    latestTotalTimeMs: i ? i*13+86 : 231, uptimePercent: i ? 100 : 97.92,
+    adjustedUptimePercent: i ? 100 : 99.28, coveragePercent: 100, downtimeSeconds:i ? 0 : 1800,
+  };
+  return { id:i+1, baseUrl, intervalTime:60, rollup, paths:[{ id:i+11, path:"/health", checkType:"http", ...rollup,
+    latestMeasurement:i ? { ...measurement, statusCode:200, succeeded:true, errorReason:null } : measurement }] };
+});
+
+async function setup(page, loggedIn = true) {
+  const state = { me: structuredClone(profile), calls: [], broken:false,
+    board:{id:5, name:"test", profile:{groups:{}}, items:[], isPublished:false} };
+  if (loggedIn) await page.addInitScript(() => {
+    if (location.origin.startsWith("http://127.0.0.1") && !sessionStorage.getItem("test.initialized")) {
+      sessionStorage.setItem("uptime.access", "test-access");
+      sessionStorage.setItem("uptime.refresh", "test-refresh");
+      sessionStorage.setItem("test.initialized", "yes");
+    }
+  });
+  await page.route("**/api/**", async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname.substring(4);
+    const id = Number(req.headers()["x-workspace-id"]);
+    const body = req.postDataJSON();
+    state.calls.push({ path, id, body, search:url.search, auth:req.headers().authorization });
+    const ok = json => route.fulfill({ json });
+    if (path === "/me") return ok(state.me);
+    if (path === "/migration/begin") return ok({ ticket:"legacy-link", email:"old@example.invalid" });
+    if (path === "/migration/confirm") return ok({ status:"approved" });
+    if (path === "/migration/request") {
+      state.me.pendingMigration = true;
+      state.me.migrationStatus = "pending";
+      return ok({ status:"pending" });
+    }
+    if (path === "/transfers/preview") return ok({dependencies:[{monitorId:2,dependsOn:1}],incidents:[{id:42,monitorIds:[1,2]}]});
+    if (path === "/transfers" && req.method() === "POST") return ok({status:"pending"});
+    if (path === "/dashboard-boards") return ok([state.board]);
+    if (path === "/dashboard-boards/5") {
+      if (req.method() === "PUT") state.board = { ...state.board, ...body };
+      return ok(state.board);
+    }
+    if (path === "/Monitors/mine") return ok(monitors);
+    if (path === "/public/boards/TEST" && req.method() === "GET") return ok({
+      name:state.board.name, title:state.board.profile.title, status:"down",
+      items:state.board.items.map(i => ({
+        ...i, group:state.board.profile.groups[i.monitorId], status:"down", rollup:monitors[0].rollup,
+      })),
+    });
+    if (path === "/workspaces/select") { state.me.workspaceId = body.workspaceId; return ok({}); }
+    if (path === "/workspaces/members") return ok([{ id:10, role:"owner", name:"Testbruger" }, { id:11, role:"viewer", name:"Kollega" }]);
+    if (path === "/workspaces/invitations") return ok({token:"example-link"});
+    if (path === "/Monitors/dashboard") {
+      if (state.broken) return route.fulfill({status:503, json:{message:"Testfejl"}});
+      return ok(id === 1 ? [] : monitors);
+    }
+    if (path === "/Monitors/1") return ok(monitors[0]);
+    if (path === "/Measurements/path/11") return ok([measurement]);
+    if (path === "/operations/overview") return ok(id === 2 ? {
+      alerts:[alert], inbox:[alert], cases:[alert], inboxCount:1, onCall:"Daniel",
+    } : {});
+    if (path === "/email/notifications") return ok({enabled:true,configured:true});
+    if (path === "/discord/integration") return ok({ enabled:true, guildId:"1234", defaultChannelId:"5678" });
+    return ok([]);
+  });
+  return state;
+}
+
+for (const width of [360,390,768,1440]) {
+  test("Overblik, status og mobilnavigation i " + width + " px", async ({ page }, testInfo) => {
+    await setup(page);
+    await page.setViewportSize({ width, height:820 });
+    await page.goto("/");
+    await expect(page.getByText("3 af 4")).toBeVisible();
+    await expect(page.getByText("Login svarer ikke")).toBeVisible();
+    await expect(page.getByText("Nede", { exact:true })).toBeVisible();
+    await expect(page.getByText("97,92 %", { exact:true })).toBeVisible();
+    await page.screenshot({path:testInfo.outputPath("overblik.png"), fullPage:true});
+    if (width > 880) await expect(page.getByText("99,28 %", { exact:true })).toBeVisible();
+    const last = page.getByRole("link", { name:/api.example/ });
+    await last.scrollIntoViewIfNeeded();
+    const rect = await last.boundingBox();
+    if (width <= 880) {
+      const nav = await page.getByRole("navigation", { name:"I arbejdsområdet" }).boundingBox();
+      expect(rect.y + rect.height).toBeLessThanOrEqual(nav.y);
+      await page.getByRole("button", { name:"Flere sider" }).click();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name:"Flere sider" })).toBeFocused();
+    } else {
+      await page.getByRole("button", { name:"Klap menuen sammen" }).click();
+      await expect(page.getByRole("button", { name:"Fold menuen ud" })).toBeVisible();
+    }
+    await page.getByRole("link", { name:"Monitorer", exact:true }).click();
+    await expect(page.getByRole("button", { name:"Ny monitor" })).toBeVisible();
+    await expect(page.locator("main")).toHaveJSProperty("scrollWidth", await page.locator("main").evaluate(e => e.clientWidth));
+  });
+}
+
+test("Filtre, målehistorik og tab af forbindelse bevarer sidste visning", async ({ page }) => {
+  const fixture = await setup(page);
+  await page.goto("/monitors");
+  const search = page.getByRole("searchbox");
+  await search.fill("login");
+  await page.getByRole("button", { name:"7 dage" }).click();
+  const row = page.getByRole("link", {name:/login.example/});
+  await expect(row).toBeVisible();
+  await expect.poll(() => fixture.calls.some(c => c.search.includes("hours=168") && c.id === 2)).toBe(true);
+  await row.click();
+  await expect(page.getByText("Svartid i millisekunder")).toBeVisible();
+  await page.goBack();
+  await expect(search).toHaveValue("login");
+  await expect(row).toBeVisible();
+  fixture.broken = true;
+  await page.getByRole("button", { name:"Opdatér" }).click();
+  await expect(page.getByText(/Viser senest kendte data/)).toBeVisible();
+  await expect(row).toBeVisible();
+  await expect(search).toHaveValue("login");
+});
+
+test("Arbejdskontekst, læseadgang og bortfald af medlemskab", async ({ page }) => {
+  const fixture = await setup(page);
+  await page.goto("/monitors");
+  const selector = page.getByRole("combobox", { name:"Arbejdsområde", exact:true });
+  await selector.selectOption("3");
+  await expect(page.getByText("3 af 4")).toBeVisible();
+  await page.getByRole("link", { name:"Monitorer", exact:true }).click();
+  await expect(page.getByRole("button", { name:"Ny monitor" })).toHaveCount(0);
+  expect(fixture.calls.some(c => c.path === "/Monitors/dashboard" && c.id === 3)).toBeTruthy();
+  fixture.me.workspaceId = 1;
+  fixture.me.workspaces = [personal];
+  await page.evaluate(() => window.dispatchEvent(new Event("uptime:permissions")));
+  await expect(page.getByText("Ingen monitorer endnu")).toBeVisible();
+  await expect(page.getByText(/ikke længere adgang/)).toBeVisible();
+  await expect(page.getByText("login.example")).toHaveCount(0);
+});
+
+test("Invitationsrettigheder og kopi af invitationslink", async ({ page }) => {
+  const fixture = await setup(page);
+  await page.goto("/workspace");
+  await page.getByRole("combobox", {name:"Rolle", exact:true}).selectOption("operator");
+  await page.getByLabel("Må udgive status").check();
+  await page.getByRole("button", { name:"Opret invitation" }).click();
+  await expect(page.getByLabel("Invitationslink")).toHaveValue(/\/join\/example-link$/);
+  expect(fixture.calls.find(c => c.path === "/workspaces/invitations").body).toEqual({ role:"operator", canPublish:true });
+});
+
+async function loginStub(page, auth, invalid = false) {
+  await page.route("https://auth.example.invalid/oauth/authorize**", async route => {
+    const params = new URL(route.request().url()).searchParams;
+    auth.challenge = params.get("code_challenge");
+    auth.method = params.get("code_challenge_method");
+    const target = new URL(params.get("redirect_uri"));
+    target.searchParams.set("code", "test-code");
+    target.searchParams.set("state", invalid ? "mismatch" : params.get("state"));
+    await route.fulfill({status:302, headers:{location:target.href}});
+  });
+  await page.route("https://auth.example.invalid/oauth/token", async route => {
+    const params = new URLSearchParams(route.request().postData());
+    auth.grants.push(params.get("grant_type"));
+    auth.verifier = params.get("code_verifier");
+    await route.fulfill({ headers:{"access-control-allow-origin":"*"}, json:{access_token:"new-access", refresh_token:"new-refresh"} });
+  });
+}
+
+test("Gammel session kobles først efter bekræftelse og vender tilbage til bogmærket", async ({ page }) => {
+  const fixture = await setup(page, false);
+  const auth = {grants:[]};
+  await loginStub(page, auth);
+  await page.addInitScript(() => { if (location.pathname === "/monitors") localStorage.setItem("accessToken", "legacy"); });
+  await page.goto("/monitors?hours=168");
+  await page.getByRole("button", { name:"Tilknyt Mercantec-konto" }).click();
+  await expect(page.getByText("old@example.invalid")).toBeVisible();
+  expect(fixture.calls.map(c => c.path)).toEqual(["/migration/begin"]);
+  expect(fixture.calls[0].auth).toBe("Bearer legacy");
+  expect(auth.method).toBe("S256");
+  expect(auth.verifier).toBeTruthy();
+  expect(auth.challenge).not.toBe(auth.verifier);
+  await page.getByRole("button", { name:"Bekræft tilknytning" }).click();
+  await expect(page.getByRole("heading", { name:"Monitorer" })).toBeVisible();
+  await expect(page).toHaveURL(/\/monitors\?hours=168$/);
+  expect(fixture.calls[1]).toMatchObject({path:"/migration/confirm",body:{ticket:"legacy-link"},auth:"Bearer new-access"});
+  expect(await page.evaluate(() => localStorage.getItem("accessToken"))).toBeNull();
+  await page.getByRole("button", {name:"Log ud",exact:true}).click();
+  await expect(page.getByRole("heading", {name:"Log ind"})).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("uptime.refresh"))).toBeNull();
+});
+
+test("Forkert state afvises inden udveksling af kode", async ({ page }) => {
+  await setup(page, false);
+  const auth = {grants:[]};
+  await loginStub(page, auth, true);
+  await page.goto("/login");
+  await page.getByRole("button", {name:"Log ind med Mercantec"}).click();
+  await expect(page.getByRole("alert")).toContainText("kunne ikke bekræftes");
+  expect(auth.grants).toEqual([]);
+});
+
+test("Samtidige udløbne kald bruger én roteret session", async ({ page }) => {
+  await setup(page);
+  const auth = {grants:[]};
+  await loginStub(page, auth);
+  await page.route(/\/api\/(Monitors\/dashboard|operations\/overview)/, async route => {
+    if (route.request().headers().authorization === "Bearer test-access") return route.fulfill({status:401});
+    return route.fallback();
+  });
+  await page.goto("/");
+  await expect(page.getByText("3 af 4")).toBeVisible();
+  await expect(page.getByText("Login svarer ikke")).toBeVisible();
+  expect(auth.grants).toEqual(["refresh_token"]);
+  expect(await page.evaluate(() => sessionStorage.getItem("uptime.refresh"))).toBe("new-refresh");
+});
+
+test("En monitorkladde og tastaturfokus overlever opdatering", async ({ page }, testInfo) => {
+  const fixture = await setup(page);
+  await page.setViewportSize({width:360,height:800});
+  await page.goto("/monitors");
+  await page.getByRole("button", { name:"Ny monitor" }).click();
+  const editor = page.getByRole("dialog");
+  const address = editor.getByLabel("Domæne eller adresse");
+  await address.fill("klasse.example");
+  const before = fixture.calls.length;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => fixture.calls.slice(before).some(c => c.path === "/Monitors/dashboard")).toBeTruthy();
+  await expect(address).toHaveValue("klasse.example");
+  await expect(address).toBeFocused();
+  await page.screenshot({path:testInfo.outputPath("editor.png")});
+  await expect(editor).toHaveJSProperty("scrollWidth",await editor.evaluate(e=>e.clientWidth));
+  page.once("dialog", dialog => dialog.accept());
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+});
+
+test("Manuel anmodning afventer godkendelse", async ({page}) => {
+  const fixture = await setup(page);
+  await page.goto("/settings");
+  await page.getByLabel("Tidligere e-mailadresse").fill("old@example.invalid");
+  await page.getByRole("button", {name:"Anmod om tilknytning"}).click();
+  await expect(page.getByText("Din anmodning afventer godkendelse.")).toBeVisible();
+  expect(fixture.calls.find(c => c.path === "/migration/request").body.email).toBe("old@example.invalid");
+  await expect(page.getByRole("heading", { name:"Konti til godkendelse" })).toHaveCount(0);
+});
+
+test("Statusside tilpasses, forhåndsvises og deles som iframe", async ({page},testInfo) => {
+  const fixture = await setup(page);
+  await page.goto("/dashboard-builder");
+  await page.getByRole("combobox",{name:"Vælg statusside"}).selectOption("5");
+  await page.getByLabel("Titel",{exact:true}).fill("Eksempel – drift");
+  await page.getByRole("checkbox",{name:"login.example"}).check();
+  await page.getByLabel("Offentligt navn").fill("Login");
+  await page.getByLabel("Gruppe").fill("Fælles tjenester");
+  await page.getByRole("button",{name:"Forhåndsvisning"}).click();
+  const preview = page.getByRole("dialog");
+  await preview.getByRole("button",{name:"Mobil",exact:true}).click();
+  await expect(preview.getByText("Fælles tjenester")).toBeVisible();
+  await expect(preview.getByText("Login",{exact:true})).toBeVisible();
+  await expect(preview.getByText("login.example")).toHaveCount(0);
+  await page.screenshot({path:testInfo.outputPath("forhaandsvisning.png")});
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Offentlig uden login").check();
+  await page.getByRole("button",{name:"Gem og udgiv"}).click();
+  await expect(page.getByText("Siden er udgivet.")).toBeVisible();
+  expect(fixture.board.profile.groups[1]).toBe("Fælles tjenester");
+  expect(fixture.board.items[0].displayLabel).toBe("Login");
+  await page.getByText("Indlejring og kode").click();
+  await expect(page.getByLabel("Indlejringskode")).toHaveValue(/\/b\/TEST/);
+  const frame = page.frameLocator('iframe[title="Udgivet statusside"]');
+  await expect(frame.getByRole("heading",{name:"Eksempel – drift"})).toBeVisible();
+  await expect(frame.getByRole("navigation")).toHaveCount(0);
+  expect(fixture.calls.find(c => c.path === "/public/boards/TEST").auth).toBeUndefined();
+  await page.getByLabel("Offentlig uden login").uncheck();
+  await page.getByRole("button",{name:"Afpublicér"}).click();
+  await expect(page.getByText("Siden er gemt og er ikke offentlig.")).toBeVisible();
+  await expect(page.getByLabel("Indlejringskode")).toHaveCount(0);
+});
+
+test("Offentlig status, målehul og tilmelding er anonyme også med aktiv session", async ({page},testInfo) => {
+  const fixture = await setup(page);
+  await page.route("**/api/public/boards/TEST?*", route => {
+    const req = route.request();
+    expect(req.headers().authorization).toBeUndefined();
+    expect(req.headers()["x-workspace-id"]).toBeUndefined();
+    return route.fulfill({ json:{
+      name:"test", title:"Tjenestestatus", color:"#08785a", status:"down", updatedAt:new Date().toISOString(),
+      items:[
+        {monitorId:1, displayLabel:"Login", group:"Fælles tjenester", status:"down", rollup:monitors[0].rollup},
+        {monitorId:2, displayLabel:"Kalender", group:"Fælles tjenester", status:"unknown",
+          rollup:{ uptimePercent:null, adjustedUptimePercent:null, coveragePercent:0, segments:Array(24).fill(null) }},
+      ],
+      incidents:[{monitorIds:[1],entries:[{createdAt:new Date().toISOString(),message:"Vi undersøger login."}]}],
+      subscriptionsEnabled:true,
+    } });
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({ colorScheme:"dark" });
+  await page.goto("/b/TEST");
+  await expect(page.getByText("Vi undersøger login.")).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await expect(page.getByText("100,00 %",{ exact:true })).not.toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("offentlig.png"),fullPage:true});
+  await page.getByRole("combobox",{name:"Historik"}).selectOption("168");
+  await expect(page.getByText(/seneste 7 dage/)).toBeVisible();
+  await page.getByLabel("Din e-mail").fill("subscriber@example.invalid");
+  await page.getByRole("button",{name:"Tilmeld"}).click();
+  await expect(page.getByRole("status")).toContainText("Tjek din indbakke");
+  expect(fixture.calls).toEqual([expect.objectContaining({
+    path:"/public/boards/TEST/subscribe", body:{ email:"subscriber@example.invalid", monitorId:1 }, auth:undefined,
+  })]);
+});
+
+test("Tilmelding og afmelding kræver aktivt valg efter åbning af link", async ({page}) => {
+  const fixture = await setup(page,false);
+  for (const [action, label] of [["confirm","Ja, send mig beskeder"],["unsubscribe","Ja, afmeld mig"]]) {
+    await page.goto("/b/TEST#" + action + "=test-only");
+    const button = page.getByRole("button",{name:label});
+    await expect(button).toBeVisible();
+    const path = "/public/boards/" + action;
+    expect(fixture.calls.some(c=>c.path === path)).toBeFalsy();
+    await button.click();
+    await expect(page.getByRole("status")).toContainText("Du er nu");
+    expect(fixture.calls.find(c=>c.path === path).body.token).toBe("test-only");
+    await expect(page).toHaveURL(/\/b\/TEST$/);
+  }
+});
+
+test("Kundetilpasset værtsnavn bruger by-domain uden autentificering", async ({page}) => {
+  await page.route("**/api/public/boards/by-domain?*", route => route.fulfill({
+    json:{status:"empty",title:"Driftsstatus",items:[]},
+  }));
+  await page.goto("http://status.localhost:5189/");
+  await expect(page.getByText("Ingen overvågning")).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+});
+
+test("En invitation bevares gennem login og kræver et aktivt valg", async ({page}) => {
+  const fixture = await setup(page,false);
+  await loginStub(page,{grants:[]});
+  await page.goto("/join/example-link");
+  await page.getByRole("button",{name:"Log ind med Mercantec"}).click();
+  await expect(page.getByRole("heading",{name:"Invitation til et arbejdsområde"})).toBeVisible();
+  expect(fixture.calls.some(c => c.path === "/workspaces/join")).toBeFalsy();
+  await page.getByRole("button",{name:"Acceptér invitation"}).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  expect(fixture.calls.find(c => c.path === "/workspaces/join")).toMatchObject({
+    body:{token:"example-link"},auth:"Bearer new-access",
+  });
+});
+
+test("Overdragelse viser afhængigheder og kræver et valg ved delte statussider", async ({page}) => {
+  const fixture = await setup(page);
+  fixture.board.items = [{monitorId:1},{monitorId:2}];
+  await page.goto("/monitors/1");
+  await page.getByRole("button",{name:"Flyt eller kopiér"}).click();
+  const dialog = page.getByRole("dialog",{name:"Flyt eller kopiér"});
+  await expect(dialog.getByText("lup.example afhænger af login.example.")).toBeVisible();
+  await expect(dialog.getByText(/Sagen deles/)).toBeVisible();
+  await expect(dialog.getByRole("checkbox",{name:/Fjern de valgte/})).toHaveAttribute("required","");
+  await dialog.getByRole("checkbox",{name:"lup.example"}).check();
+  await expect(dialog.getByText("Hele sagen følger med")).toBeVisible();
+  await dialog.getByRole("button",{name:"Bekræft flytning"}).click();
+  await expect(dialog.getByText(/Afventer accept/)).toBeVisible();
+  expect(fixture.calls.find(x=>x.path==="/transfers" && x.body)?.body)
+    .toMatchObject({targetId:1,monitorIds:[1,2],boardIds:[5],detachIds:[],copy:false});
+});

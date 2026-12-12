@@ -1,0 +1,22 @@
+dialog.ck-editor { width: 674px; padding: 0; max-height: 92dvh; }
+.ck-editor > header, .ck-editor footer { position: sticky; z-index: 1; background: var(--bg); padding: 15px 23px; }
+.ck-editor > header { top: 0; border-bottom: 1px solid var(--stroke); }
+.ck-editor footer { bottom: 0; border-top: 1px solid var(--stroke); display: grid; gap: 10px; }
+.ck-editor footer .ud-actions { justify-content: flex-end; }
+.ck-editor .ck-content { margin: 0; padding: 21px 23px; border: 0; }
+.ck-main, .ck-web, .ck-times { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 175px; }
+.ck-web { grid-template-columns: 123px 130px minmax(0, 1fr); }
+.ck-times { grid-template-columns: repeat(3, 1fr); font-size: 14px; }
+.ck-editor .ud-field > :is(input, select) { width: 100%; }
+.ck-list { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--stroke); padding-bottom: 14px; }
+.ck-list button { overflow-wrap: anywhere; }
+.ck-list button[aria-pressed=true] { border-color: var(--strong); background: var(--pale); color: var(--strong); }
+.ck-secret { padding: 12px; background: var(--pale); border-radius: var(--r); user-select: all; }
+.ck-editor .ck-result { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+@media (max-width: 555px) {
+  .ck-editor > header, .ck-editor footer, .ck-editor .ck-content { padding: 14px; }
+  .ck-main, .ck-times { grid-template-columns: minmax(0, 1fr); }
+  .ck-web { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ck-web label:last-child { grid-column: 1 / -1; }
+  .ck-times > div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+}

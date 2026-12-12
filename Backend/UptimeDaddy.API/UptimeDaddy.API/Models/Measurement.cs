@@ -35,6 +35,24 @@ namespace UptimeDaddy.API.Models
         [Column("keyword_matched")]
         public bool? KeywordMatched { get; set; }
 
+        [Column("sample_id")]
+        public Guid? SampleId { get; set; }
+
+        [Column("config_version")]
+        public long? ConfigVersion { get; set; }
+
+        [Column("interval_seconds")]
+        public int? IntervalSeconds { get; set; }
+
+        [Column("succeeded")]
+        public bool? Succeeded { get; set; }
+
+        [Column("error_reason")]
+        public string? ErrorReason { get; set; }
+
+        [Column("observation")]
+        public string? Observation { get; set; }
+
         public MonitorPath MonitorPath { get; set; } = null!;
     }
 }

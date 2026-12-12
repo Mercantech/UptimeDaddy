@@ -1,115 +1,102 @@
 using UptimeDaddy.API.Models;
+using UptimeDaddy.API.Operations;
 
-namespace UptimeDaddy.API.Services
+namespace UptimeDaddy.API.Services;
+
+public static class MonitorRollupService
 {
-    public static class MonitorRollupService
+    public record Summary(bool? IsUp, double? UptimePercent, double? AdjustedUptimePercent,
+        double CoveragePercent, double UnknownSeconds, double DowntimeSeconds, double MaintenanceSeconds,
+        bool MaintenanceNow, List<bool?> Segments, int TotalChecks, DateTime? LatestAt,
+        int? LatestStatusCode, double? LatestTotalTimeMs);
+
+    private readonly record struct Delta(DateTime At, int Up, int Down, int Planned);
+
+    // Sweep the union of path states and maintenance windows. A known outage on
+    // any path overrides missing data. Healthy requires all paths to be covered.
+    public static Summary Calculate(IReadOnlyCollection<MonitorPath> paths,
+        IReadOnlyCollection<MaintenanceWindow> windows, DateTime from, DateTime to)
     {
-        public record RollupResult(
-            bool IsUp,
-            int? LatestStatusCode,
-            double? LatestTotalTimeMs,
-            double UptimePercent,
-            int TotalChecks);
-
-        public static RollupResult Compute(IReadOnlyList<MonitorPath> paths)
+        if (to <= from) throw new ArgumentOutOfRangeException(nameof(to));
+        var events = new List<Delta>();
+        var latest = new List<Measurement>();
+        var count = 0;
+        foreach (var path in paths)
         {
-            if (paths.Count == 0)
-                return new RollupResult(false, null, null, 0, 0);
-
-            var pathStats = paths.Select(p =>
+            var samples = path.Measurements.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).ToArray();
+            if (samples.Length > 0) latest.Add(samples[^1]);
+            for (var i = 0; i < samples.Length; i++)
             {
-                var measurements = p.Measurements ?? new List<Measurement>();
-                var latest = measurements.OrderByDescending(m => m.CreatedAt).FirstOrDefault();
-                var isUp = latest != null && MonitorStatusEvaluator.IsUp(latest.StatusCode) &&
-                           (latest.KeywordMatched == null || latest.KeywordMatched == true);
-                var uptime = ComputeUptimePercent(measurements);
-                return new { Latest = latest, IsUp = isUp, Uptime = uptime, Count = measurements.Count };
-            }).ToList();
-
-            var allUp = pathStats.All(s => s.IsUp);
-            var maxTotal = pathStats
-                .Where(s => s.Latest != null)
-                .Select(s => s.Latest!.TotalTimeMs)
-                .DefaultIfEmpty(0)
-                .Max();
-
-            var worstStatus = pathStats
-                .Where(s => s.Latest != null)
-                .Select(s => s.Latest!.StatusCode)
-                .DefaultIfEmpty(0)
-                .Max();
-
-            var combinedUptime = pathStats.Count > 0
-                ? pathStats.Min(s => s.Uptime)
-                : 0;
-
-            var totalChecks = pathStats.Sum(s => s.Count);
-
-            return new RollupResult(
-                allUp && pathStats.Any(s => s.Latest != null),
-                allUp ? pathStats.FirstOrDefault(s => s.Latest != null)?.Latest?.StatusCode : worstStatus,
-                maxTotal,
-                combinedUptime,
-                totalChecks);
-        }
-
-        public static double ComputeUptimePercent(IEnumerable<Measurement> measurements)
-        {
-            var list = measurements.ToList();
-            if (list.Count == 0)
-                return 0;
-
-            var upCount = list.Count(m =>
-                MonitorStatusEvaluator.IsUp(m.StatusCode) &&
-                (m.KeywordMatched == null || m.KeywordMatched == true));
-
-            return Math.Round((double)upCount / list.Count * 100, 2);
-        }
-
-        /// <summary>
-        /// Rollup uptime-bar segments: green only when all paths were up in the time bucket.
-        /// </summary>
-        public static List<bool?> ComputeRollupSegments(
-            IReadOnlyList<MonitorPath> paths,
-            int segmentCount = 24)
-        {
-            if (paths.Count == 0)
-                return Enumerable.Repeat<bool?>(null, segmentCount).ToList();
-
-            var now = DateTime.UtcNow;
-            var windowStart = now.AddHours(-24);
-            var segmentMs = 24.0 * 60 * 60 * 1000 / segmentCount;
-
-            var segments = new List<bool?>(segmentCount);
-            for (var i = 0; i < segmentCount; i++)
-            {
-                var segStart = windowStart.AddMilliseconds(i * segmentMs);
-                var segEnd = segStart.AddMilliseconds(segmentMs);
-
-                var anyData = false;
-                var allUp = true;
-
-                foreach (var path in paths)
+                var sample = samples[i];
+                var start = sample.CreatedAt;
+                if (start > to) continue;
+                if (start >= from) count++;
+                var up = MonitorStatusEvaluator.IsMeasurementUp(sample);
+                var interval = sample.IntervalSeconds ?? path.Monitor.IntervalTime;
+                var end = i + 1 == samples.Length ? DateTime.MaxValue : samples[i + 1].CreatedAt;
+                if (interval > 0)
                 {
-                    var inSegment = (path.Measurements ?? new List<Measurement>())
-                        .Where(m => m.CreatedAt >= segStart && m.CreatedAt < segEnd)
-                        .OrderByDescending(m => m.CreatedAt)
-                        .FirstOrDefault();
-
-                    if (inSegment == null)
-                        continue;
-
-                    anyData = true;
-                    var up = MonitorStatusEvaluator.IsUp(inSegment.StatusCode) &&
-                             (inSegment.KeywordMatched == null || inSegment.KeywordMatched == true);
-                    if (!up)
-                        allUp = false;
+                    var expires = start.AddSeconds(Math.Max(90, interval * 2d));
+                    if (expires < end) end = expires;
                 }
-
-                segments.Add(anyData ? allUp : null);
+                if (end <= from || start >= end) continue;
+                if (start < from) start = from;
+                events.Add(new Delta(start, up ? 1 : 0, up ? 0 : 1, 0));
+                if (end <= to) events.Add(new Delta(end, up ? -1 : 0, up ? 0 : -1, 0));
             }
-
-            return segments;
         }
+
+        foreach (var w in windows)
+        {
+            var begin = w.StartsAt < from ? from : w.StartsAt;
+            var end = w.CancelledAt < w.EndsAt ? w.CancelledAt.Value : w.EndsAt;
+            if (begin >= end || begin > to) continue;
+            events.Add(new Delta(begin, 0, 0, 1));
+            if (end <= to) events.Add(new Delta(end, 0, 0, -1));
+        }
+
+        const int buckets = 24;
+        var segments = new bool?[buckets];
+        var duration = (to - from).TotalSeconds;
+        var elapsed = from;
+        int success = 0, fail = 0, planned = 0;
+        double known = 0, down = 0, adjustedKnown = 0, adjustedDown = 0, maintenance = 0;
+        bool? State() => fail > 0 ? false : success == paths.Count && success > 0 ? true : null;
+        events.Add(new Delta(to, 0, 0, 0));
+        events.Sort((a, b) => a.At.CompareTo(b.At));
+        foreach (var point in events)
+        {
+            if (point.At > elapsed)
+            {
+                var span = (point.At - elapsed).TotalSeconds;
+                if (planned > 0) maintenance += span;
+                if (State() is bool up)
+                {
+                    known += span;
+                    if (!up) down += span;
+                    if (planned == 0)
+                    {
+                        adjustedKnown += span;
+                        if (!up) adjustedDown += span;
+                    }
+                    var first = (int)Math.Floor((elapsed - from).TotalSeconds / duration * buckets);
+                    var limit = (int)Math.Ceiling((point.At - from).TotalSeconds / duration * buckets);
+                    for (int i = first; i < Math.Min(limit, buckets); i++)
+                        segments[i] = segments[i] == false ? false : up;
+                }
+                elapsed = point.At;
+            }
+            success += point.Up;
+            fail += point.Down;
+            planned += point.Planned;
+        }
+        static double? Percent(double seconds, double lost) => seconds <= 0 ? null :
+            Math.Round(Math.Clamp((seconds - lost) / seconds, 0, 1) * 100, 2);
+        var representative = latest.OrderBy(MonitorStatusEvaluator.IsMeasurementUp)
+            .ThenByDescending(m => m.TotalTimeMs).FirstOrDefault();
+        return new Summary(State(), Percent(known, down), Percent(adjustedKnown, adjustedDown),
+            Math.Round(Math.Min(1, known / duration) * 100, 2), Math.Max(0, duration - known), down,
+            maintenance, planned > 0, segments.ToList(), count, latest.Max(m => (DateTime?)m.CreatedAt),
+            representative?.StatusCode, representative?.TotalTimeMs);
     }
 }

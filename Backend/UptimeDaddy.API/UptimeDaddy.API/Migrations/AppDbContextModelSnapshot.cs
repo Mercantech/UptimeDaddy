@@ -22,6 +22,317 @@ namespace UptimeDaddy.API.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("UptimeDaddy.API.Data.AccountLink", b =>
+                {
+                    b.Property<Guid>("Subject")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ActorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("LastWorkspaceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Subject");
+
+                    b.HasIndex("ActorId")
+                        .IsUnique();
+
+                    b.ToTable("AccountLinks");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.AccountMigration", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("Applicant")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DecisionAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("Expires")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("OriginalId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("RequestedEmail")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TicketHash")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Applicant");
+
+                    b.HasIndex("TicketHash")
+                        .IsUnique();
+
+                    b.ToTable("AccountMigrations");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.BoardProfile", b =>
+                {
+                    b.Property<long>("BoardId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Challenge")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Domain")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Groups")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Logo")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("BoardId");
+
+                    b.HasIndex("Domain")
+                        .IsUnique()
+                        .HasFilter("\"VerifiedAt\" IS NOT NULL");
+
+                    b.ToTable("BoardProfiles");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.Handover", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.PrimitiveCollection<long[]>("BoardIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.Property<bool>("Copy")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("DecidedBy")
+                        .HasColumnType("bigint");
+
+                    b.PrimitiveCollection<long[]>("DetachIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<long[]>("MonitorIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("RequestedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SourceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("TargetId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Handovers");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.Membership", b =>
+                {
+                    b.Property<long>("WorkspaceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ActorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("CanPublish")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("WorkspaceId", "ActorId");
+
+                    b.HasIndex("ActorId");
+
+                    b.ToTable("Memberships");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.SubscriberMail", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("EventId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("RetryAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("SubscriptionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubscriptionId", "EventId")
+                        .IsUnique();
+
+                    b.ToTable("SubscriberMails");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.Subscription", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BoardId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Confirmation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("MonitorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Verified")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MonitorId");
+
+                    b.HasIndex("BoardId", "MonitorId", "Email")
+                        .IsUnique();
+
+                    b.ToTable("Subscriptions");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.TeamInvite", b =>
+                {
+                    b.Property<string>("Hash")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("CanPublish")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("Expires")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("WorkspaceId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Hash");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.ToTable("TeamInvites");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.Workspace", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Personal")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Workspaces");
+                });
+
             modelBuilder.Entity("UptimeDaddy.API.Models.DashboardBoard", b =>
                 {
                     b.Property<long>("Id")
@@ -157,25 +468,6 @@ namespace UptimeDaddy.API.Migrations
                     b.ToTable("discord_integrations");
                 });
 
-            modelBuilder.Entity("UptimeDaddy.API.Models.EmailNotificationPreference", b =>
-                {
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
-
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("boolean")
-                        .HasColumnName("enabled");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.HasKey("UserId");
-
-                    b.ToTable("email_notification_preferences");
-                });
-
             modelBuilder.Entity("UptimeDaddy.API.Models.DiscordMonitorSubscription", b =>
                 {
                     b.Property<long>("Id")
@@ -253,6 +545,25 @@ namespace UptimeDaddy.API.Migrations
                     b.ToTable("discord_report_schedules");
                 });
 
+            modelBuilder.Entity("UptimeDaddy.API.Models.EmailNotificationPreference", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("email_notification_preferences");
+                });
+
             modelBuilder.Entity("UptimeDaddy.API.Models.Measurement", b =>
                 {
                     b.Property<long>("Id")
@@ -261,6 +572,10 @@ namespace UptimeDaddy.API.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("ConfigVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("config_version");
 
                     b.Property<double>("ConnectMs")
                         .HasColumnType("double precision")
@@ -274,6 +589,14 @@ namespace UptimeDaddy.API.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("dns_lookup_ms");
 
+                    b.Property<string>("ErrorReason")
+                        .HasColumnType("text")
+                        .HasColumnName("error_reason");
+
+                    b.Property<int?>("IntervalSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("interval_seconds");
+
                     b.Property<bool?>("KeywordMatched")
                         .HasColumnType("boolean")
                         .HasColumnName("keyword_matched");
@@ -282,9 +605,21 @@ namespace UptimeDaddy.API.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("monitor_path_id");
 
+                    b.Property<string>("Observation")
+                        .HasColumnType("text")
+                        .HasColumnName("observation");
+
+                    b.Property<Guid?>("SampleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sample_id");
+
                     b.Property<int>("StatusCode")
                         .HasColumnType("integer")
                         .HasColumnName("status_code");
+
+                    b.Property<bool?>("Succeeded")
+                        .HasColumnType("boolean")
+                        .HasColumnName("succeeded");
 
                     b.Property<double>("TimeToFirstByteMs")
                         .HasColumnType("double precision")
@@ -299,6 +634,10 @@ namespace UptimeDaddy.API.Migrations
                         .HasColumnName("total_time_ms");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SampleId")
+                        .IsUnique()
+                        .HasFilter("sample_id IS NOT NULL");
 
                     b.HasIndex("MonitorPathId", "CreatedAt")
                         .IsDescending(false, true)
@@ -389,9 +728,39 @@ namespace UptimeDaddy.API.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("CheckOptions")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("check_options");
+
+                    b.Property<string>("CheckType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("http")
+                        .HasColumnName("check_type");
+
+                    b.Property<long>("ConfigVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("config_version");
+
                     b.Property<string>("DisplayLabel")
                         .HasColumnType("text")
                         .HasColumnName("display_label");
+
+                    b.Property<DateTime?>("HeartbeatDueAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("heartbeat_due_at");
+
+                    b.Property<string>("HeartbeatHash")
+                        .HasColumnType("text")
+                        .HasColumnName("heartbeat_hash");
 
                     b.Property<string>("Keyword")
                         .HasColumnType("text")
@@ -400,6 +769,10 @@ namespace UptimeDaddy.API.Migrations
                     b.Property<bool>("KeywordMustContain")
                         .HasColumnType("boolean")
                         .HasColumnName("keyword_must_contain");
+
+                    b.Property<DateTime?>("LastHeartbeatAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_heartbeat_at");
 
                     b.Property<long>("MonitorId")
                         .HasColumnType("bigint")
@@ -412,9 +785,15 @@ namespace UptimeDaddy.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MonitorId", "Path")
+                    b.HasIndex("HeartbeatDueAt")
+                        .HasFilter("heartbeat_due_at IS NOT NULL");
+
+                    b.HasIndex("HeartbeatHash")
                         .IsUnique()
-                        .HasDatabaseName("ix_monitor_paths_monitor_id_path_unique");
+                        .HasFilter("heartbeat_hash IS NOT NULL");
+
+                    b.HasIndex("MonitorId", "Path")
+                        .HasDatabaseName("ix_monitor_paths_monitor_id_path");
 
                     b.ToTable("monitor_paths");
                 });
@@ -490,6 +869,391 @@ namespace UptimeDaddy.API.Migrations
                     b.ToTable("accounts");
                 });
 
+            modelBuilder.Entity("UptimeDaddy.API.Operations.AlertDelivery", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Deadline")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeliveryKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("DueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Failure")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<long>("WorkspaceId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeliveryKey")
+                        .IsUnique();
+
+                    b.HasIndex("IncidentId");
+
+                    b.HasIndex("State", "DueAt");
+
+                    b.HasIndex("WorkspaceId", "IncidentId");
+
+                    b.ToTable("ops_deliveries");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.Incident", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("AlertAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Cause")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("HandoverTo")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("LastDutyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("OwnerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Prevention")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Published")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("RecoveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Severity")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<long>("WorkspaceId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "ClosedAt", "StartedAt");
+
+                    b.ToTable("ops_incidents");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.IncidentEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("ActorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long?>("PathId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IncidentId", "CreatedAt");
+
+                    b.ToTable("ops_timeline");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.IncidentImpact", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("MonitorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PathId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("RecoveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IncidentId");
+
+                    b.HasIndex("MonitorId");
+
+                    b.HasIndex("PathId", "RecoveredAt");
+
+                    b.ToTable("ops_impacts");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.MaintenanceWindow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("EvaluatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("MonitorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("OverrunAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("RestoredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("WaitingForData")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("WorkspaceId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "MonitorId", "EndsAt");
+
+                    b.ToTable("ops_maintenance");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.OperationsSettings", b =>
+                {
+                    b.Property<long>("WorkspaceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Policy")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProtectedWebhook")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("WorkspaceId");
+
+                    b.ToTable("ops_settings");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.PushDevice", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ActorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProtectedSubscription")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Fingerprint")
+                        .IsUnique();
+
+                    b.ToTable("ops_devices");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.AccountLink", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("UptimeDaddy.API.Data.AccountLink", "ActorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.BoardProfile", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Models.DashboardBoard", null)
+                        .WithOne()
+                        .HasForeignKey("UptimeDaddy.API.Data.BoardProfile", "BoardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.Membership", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UptimeDaddy.API.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.SubscriberMail", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Data.Subscription", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.Subscription", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Models.DashboardBoard", null)
+                        .WithMany()
+                        .HasForeignKey("BoardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UptimeDaddy.API.Models.SiteMonitor", null)
+                        .WithMany()
+                        .HasForeignKey("MonitorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.TeamInvite", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Data.Workspace", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("UptimeDaddy.API.Data.Workspace", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("UptimeDaddy.API.Models.DashboardBoard", b =>
                 {
                     b.HasOne("UptimeDaddy.API.Models.User", "User")
@@ -531,17 +1295,6 @@ namespace UptimeDaddy.API.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("UptimeDaddy.API.Models.EmailNotificationPreference", b =>
-                {
-                    b.HasOne("UptimeDaddy.API.Models.User", "User")
-                        .WithOne("EmailNotificationPreference")
-                        .HasForeignKey("UptimeDaddy.API.Models.EmailNotificationPreference", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("User");
-                });
-
             modelBuilder.Entity("UptimeDaddy.API.Models.DiscordMonitorSubscription", b =>
                 {
                     b.HasOne("UptimeDaddy.API.Models.MonitorPath", "MonitorPath")
@@ -558,6 +1311,17 @@ namespace UptimeDaddy.API.Migrations
                     b.HasOne("UptimeDaddy.API.Models.User", "User")
                         .WithMany("DiscordReportSchedules")
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Models.EmailNotificationPreference", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Models.User", "User")
+                        .WithOne("EmailNotificationPreference")
+                        .HasForeignKey("UptimeDaddy.API.Models.EmailNotificationPreference", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -619,6 +1383,31 @@ namespace UptimeDaddy.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("UptimeDaddy.API.Operations.AlertDelivery", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Operations.Incident", null)
+                        .WithMany("Deliveries")
+                        .HasForeignKey("IncidentId");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.IncidentEntry", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Operations.Incident", null)
+                        .WithMany("Entries")
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.IncidentImpact", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Operations.Incident", null)
+                        .WithMany("Impacts")
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("UptimeDaddy.API.Models.DashboardBoard", b =>
                 {
                     b.Navigation("Items");
@@ -646,11 +1435,20 @@ namespace UptimeDaddy.API.Migrations
 
                     b.Navigation("DiscordIntegration");
 
-                    b.Navigation("EmailNotificationPreference");
-
                     b.Navigation("DiscordReportSchedules");
 
+                    b.Navigation("EmailNotificationPreference");
+
                     b.Navigation("Monitors");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Operations.Incident", b =>
+                {
+                    b.Navigation("Deliveries");
+
+                    b.Navigation("Entries");
+
+                    b.Navigation("Impacts");
                 });
 #pragma warning restore 612, 618
         }

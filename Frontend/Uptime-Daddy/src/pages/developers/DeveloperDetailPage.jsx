@@ -1,6 +1,5 @@
 import { Link, Navigate, useParams } from "react-router-dom";
 import { Container, Header, Segment, Icon } from "semantic-ui-react";
-import Navbar from "../../molecules/navbar/navbar";
 import GitHubMark from "../../components/GitHubMark";
 import { getDeveloperBySlug, PLATFORM_PARTS } from "../../util/credits";
 import "./style.css";
@@ -17,7 +16,6 @@ export default function DeveloperDetailPage() {
 
 	return (
 		<>
-			<Navbar />
 			<Container className="developers-page-container">
 				<Link to="/developers" className="developer-detail-back">
 					<Icon name="arrow left" />

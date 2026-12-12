@@ -25,6 +25,24 @@ namespace UptimeDaddy.API.Models
         [Column("keyword_must_contain")]
         public bool KeywordMustContain { get; set; } = true;
 
+        [Column("check_type")]
+        public string CheckType { get; set; } = "http";
+
+        [Column("check_options")]
+        public string CheckOptions { get; set; } = "{}";
+
+        [Column("config_version")]
+        public long ConfigVersion { get; set; } = 1;
+
+        [Column("heartbeat_hash")]
+        public string? HeartbeatHash { get; set; }
+
+        [Column("last_heartbeat_at")]
+        public DateTime? LastHeartbeatAt { get; set; }
+
+        [Column("heartbeat_due_at")]
+        public DateTime? HeartbeatDueAt { get; set; }
+
         public List<Measurement> Measurements { get; set; } = new();
 
         public DiscordMonitorSubscription? DiscordMonitorSubscription { get; set; }

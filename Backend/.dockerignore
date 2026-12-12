@@ -6,3 +6,7 @@
 **/*.user
 **/*.suo
 README.md
+**/.env
+**/.env.*
+**/*.pem
+**/*.pfx

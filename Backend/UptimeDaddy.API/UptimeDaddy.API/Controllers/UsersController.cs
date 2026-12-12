@@ -22,6 +22,7 @@ namespace UptimeDaddy.API.Controllers
         public async Task<IActionResult> GetUsers()
         {
             var users = await _context.Users
+                .Where(u => u.Id == long.Parse(User.FindFirst("userId")!.Value))
                 .Include(u => u.Monitors)
                 .ThenInclude(m => m.Paths)
                 .Select(u => new

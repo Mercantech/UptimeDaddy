@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/bwmarrin/discordgo"
+	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
@@ -42,8 +42,8 @@ func (s *stats) fail() {
 }
 
 type idempotencyCache struct {
-	mu sync.Mutex
-	m  map[string]time.Time
+	mu  sync.Mutex
+	m   map[string]time.Time
 	ttl time.Duration
 }
 
@@ -100,6 +100,20 @@ func Run() error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
+	if cfg.DiscordBotToken == "" {
+		log.Print("Discord er slået fra, da der ikke er angivet et bot-token")
+		mux := http.NewServeMux()
+		mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("disabled"))
+		})
+		server := &http.Server{Addr: cfg.MetricsAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+		go func() { <-ctx.Done(); _ = server.Close() }()
+		if err := server.ListenAndServe(); err != http.ErrServerClosed {
+			return err
+		}
+		return nil
+	}
 
 	pool, err := openPool(ctx, cfg)
 	if err != nil {
@@ -196,7 +210,7 @@ func Run() error {
 }
 
 func mqttMessageHandler(pool *pgxpool.Pool, dg *discordgo.Session, st *stats, idem *idempotencyCache) mqtt.MessageHandler {
-	return func(_ mqtt.Client, msg mqtt.Message) {
+	return func(client mqtt.Client, msg mqtt.Message) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
@@ -210,6 +224,22 @@ func mqttMessageHandler(pool *pgxpool.Pool, dg *discordgo.Session, st *stats, id
 		}
 
 		switch probe.EventType {
+		case "incident":
+			var ev incidentDelivery
+			if err := json.Unmarshal(msg.Payload(), &ev); err != nil || ev.IdempotencyKey == "" {
+				st.fail()
+				return
+			}
+			err := deliverIncident(ctx, pool, dg, ev)
+			receipt := map[string]any{"idempotencyKey": ev.IdempotencyKey, "success": err == nil}
+			if err != nil {
+				st.fail()
+				receipt["error"] = "Discord kunne ikke modtage beskeden."
+			} else {
+				st.ok()
+			}
+			body, _ := json.Marshal(receipt)
+			client.Publish("uptime/discord/incident_receipts", 1, false, body)
 		case "monitor_status":
 			var ev monitorStatusNotificationEvent
 			if err := json.Unmarshal(msg.Payload(), &ev); err != nil {

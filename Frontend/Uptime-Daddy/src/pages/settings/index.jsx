@@ -1,343 +1,142 @@
-import { useState, useEffect, useCallback } from "react";
-import {
-    Button,
-    Container,
-    Form,
-    Header,
-    Segment,
-    Message,
-    Loader,
-} from "semantic-ui-react";
-import Navbar from "../../molecules/navbar/navbar";
-import { getAuthPayload } from "../../util/auth";
-import { API_URL, fetchCall } from "../../util/api.jsx";
-import "./style.css";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useWorkspace } from "../../workspace";
+import { api } from "../../util/api";
+import { useResource } from "../../util/useResource";
+import { logout } from "../../util/auth";
 
-function getfullNameFromPayload(payload) {
-    if (!payload) return "-";
-    return payload.fullName ?? "";
+function Feedback({ state }) {
+  if (state.error) return <p role="alert" className="ud-error">{state.error}</p>;
+  if (state.success) return <p role="status" className="ud-success">{state.success}</p>;
+  return null;
 }
 
-function getEmailFromPayload(payload) {
-    if (!payload) return "-";
-    return payload.email ?? "";
+function Account() {
+  const { user, reload } = useWorkspace();
+  const [state, set] = useState({});
+  const pending = user.pendingMigration;
+  const approved = user.migrationStatus === "approved";
+  async function request(e) {
+    e.preventDefault();
+    set({ busy:true });
+    try {
+      await api("/migration/request", "POST", { email:new FormData(e.currentTarget).get("email").trim() });
+      await reload();
+      set({});
+    } catch (e) { set({ error:e.message }); }
+  }
+  return <section className="ud-panel ud-stack" id="konto">
+    <div className="ud-between"><div><h2>{user.name}</h2><small>{user.email}</small></div>
+      <button onClick={() => logout()}>Log ud af UptimeDaddy</button>
+    </div>
+    <h3>Tidligere UptimeDaddy-konto</h3>
+    {pending && <p className="ud-note">Din anmodning afventer godkendelse.</p>}
+    {approved && <p className="ud-success">Din tidligere konto er tilknyttet.</p>}
+    {user.migrationStatus === "rejected" && <p className="ud-error">Din anmodning blev afvist. Kontrollér adressen, før du prøver igen.</p>}
+    {!pending && !approved && <>
+      <p className="ud-meta">Hvis du mangler dine gamle monitorer, kan du bede om manuel tilknytning. En administrator skal først bekræfte dit ejerskab.</p>
+      <form className="ud-fields" onSubmit={request}>
+        <label className="ud-field">Tidligere e-mailadresse<input name="email" type="email" maxLength={254} required/></label>
+        <button disabled={state.busy}>Anmod om tilknytning</button>
+      </form>
+    </>}
+    <Feedback state={state}/>
+  </section>;
 }
 
-function EmailSettingsPanel() {
-    const authPayload = getAuthPayload();
-    const accountEmail = getEmailFromPayload(authPayload);
-    const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
-    const [testing, setTesting] = useState(false);
-    const [error, setError] = useState(null);
-    const [success, setSuccess] = useState(null);
-    const [enabled, setEnabled] = useState(true);
-    const [configured, setConfigured] = useState(false);
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await fetchCall({
-                url: `${API_URL}/email/notifications`,
-                method: "GET",
-            });
-            setEnabled(data?.enabled !== false);
-            setConfigured(Boolean(data?.configured));
-        } catch (e) {
-            setError(e instanceof Error ? e.message : "Kunne ikke hente e-mail-indstillinger.");
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        void load();
-    }, [load]);
-
-    async function handleSave(event) {
-        event.preventDefault();
-        setSaving(true);
-        setError(null);
-        setSuccess(null);
-        try {
-            await fetchCall({
-                url: `${API_URL}/email/notifications`,
-                method: "PUT",
-                body: { enabled },
-            });
-            setSuccess("E-mail-notifikationer gemt.");
-            await load();
-        } catch (e) {
-            setError(e instanceof Error ? e.message : "Kunne ikke gemme.");
-        } finally {
-            setSaving(false);
-        }
-    }
-
-    async function handleSendTest() {
-        setTesting(true);
-        setError(null);
-        setSuccess(null);
-        try {
-            const data = await fetchCall({
-                url: `${API_URL}/email/notifications/test`,
-                method: "POST",
-            });
-            setSuccess(data?.message ?? "Testmail sendt. Tjek din indbakke.");
-        } catch (e) {
-            setError(e instanceof Error ? e.message : "Kunne ikke sende testmail.");
-        } finally {
-            setTesting(false);
-        }
-    }
-
-    return (
-        <Segment className="settings-panel">
-            <Header as="h2" className="settings-title">
-                E-mail-notifikationer
-            </Header>
-            <p className="settings-subtitle">
-                Modtag mail på <strong>{accountEmail}</strong> når dine monitors skifter mellem oppe og nede.
-            </p>
-
-            {loading ? (
-                <Loader active inline="centered" content="Henter indstillinger…" />
-            ) : (
-                <Form className="settings-form" onSubmit={handleSave}>
-                    {error ? (
-                        <Message negative onDismiss={() => setError(null)}>
-                            {error}
-                        </Message>
-                    ) : null}
-                    {success ? (
-                        <Message positive onDismiss={() => setSuccess(null)} content={success} />
-                    ) : null}
-                    {!configured ? (
-                        <Message warning>
-                            SMTP er ikke konfigureret på serveren endnu — mails sendes ikke før{" "}
-                            <code>EMAIL_SMTP_*</code> er sat i miljøet.
-                        </Message>
-                    ) : null}
-
-                    <Form.Checkbox
-                        label="Send e-mail ved nedbrud og genoprettelse"
-                        checked={enabled}
-                        onChange={(_, d) => setEnabled(Boolean(d.checked))}
-                    />
-
-                    <div className="settings-actions">
-                        <Button type="submit" primary loading={saving} disabled={saving || testing}>
-                            Gem e-mail-indstillinger
-                        </Button>
-                        <Button
-                            type="button"
-                            loading={testing}
-                            disabled={testing || saving || !configured}
-                            onClick={() => void handleSendTest()}
-                        >
-                            Send testmail
-                        </Button>
-                    </div>
-                </Form>
-            )}
-        </Segment>
-    );
+function Review() {
+  const { data, loading, error, refresh } = useResource("/migration/requests", true);
+  const [state, set] = useState({});
+  async function decide(row, approve) {
+    if (!window.confirm(approve ? "Bekræfter du, at " + row.email + " ejer den gamle konto " + row.requestedEmail + "?" :
+      "Afvis anmodningen fra " + row.email + "?")) return;
+    set({ busy:true });
+    try {
+      await api("/migration/requests/" + row.id, "POST", { approve });
+      await refresh();
+      set({ success:approve ? "Kontoen er tilknyttet." : "Anmodningen er afvist." });
+    } catch (e) { set({ error:e.message }); }
+  }
+  return <section className="ud-panel ud-stack">
+    <h2>Konti til godkendelse</h2>
+    <p className="ud-meta">Bekræft ejerskab uafhængigt af e-mailadressen, inden du godkender.</p>
+    {loading && <p>Henter anmodninger…</p>}
+    {error && <p role="alert" className="ud-error">{error}</p>}
+    {data?.length === 0 && <p>Ingen ventende anmodninger.</p>}
+    {data?.map(row => <div className="ud-row" key={row.id}>
+      <div>
+        <strong>{row.name} ({row.email})</strong>
+        <p>Ønsker tilknytning til {row.requestedEmail}</p>
+        <small>{new Date(row.createdAt).toLocaleString("da-DK")}</small>
+      </div>
+      <div className="ud-actions">
+        <button disabled={state.busy} className="ud-primary" onClick={() => decide(row,true)}>Godkend</button>
+        <button disabled={state.busy} className="ud-danger" onClick={() => decide(row,false)}>Afvis</button>
+      </div>
+    </div>)}
+    <Feedback state={state}/>
+  </section>;
 }
 
-function DiscordSettingsPanel() {
-    const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
-    const [triggering, setTriggering] = useState(false);
-    const [error, setError] = useState(null);
-    const [success, setSuccess] = useState(null);
-    const [triggerMessage, setTriggerMessage] = useState(null);
-    const [guildId, setGuildId] = useState("");
-    const [defaultChannelId, setDefaultChannelId] = useState("");
-    const [enabled, setEnabled] = useState(true);
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await fetchCall({
-                url: `${API_URL}/discord/integration`,
-                method: "GET",
-                nullIfNotFound: true,
-            });
-            if (data) {
-                setGuildId(String(data.guildId ?? ""));
-                setDefaultChannelId(String(data.defaultChannelId ?? ""));
-                setEnabled(data.enabled !== false);
-            } else {
-                setGuildId("");
-                setDefaultChannelId("");
-                setEnabled(true);
-            }
-        } catch (e) {
-            setError(e instanceof Error ? e.message : "Kunne ikke hente Discord-integration.");
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        void load();
-    }, [load]);
-
-    async function handleSave(event) {
-        event.preventDefault();
-        setSaving(true);
-        setError(null);
-        setSuccess(null);
-        setTriggerMessage(null);
-        try {
-            await fetchCall({
-                url: `${API_URL}/discord/integration`,
-                method: "PUT",
-                body: {
-                    guildId: guildId.trim(),
-                    defaultChannelId: defaultChannelId.trim(),
-                    enabled,
-                },
-            });
-            setSuccess("Discord-integration gemt.");
-            await load();
-        } catch (e) {
-            setError(e instanceof Error ? e.message : "Kunne ikke gemme.");
-        } finally {
-            setSaving(false);
-        }
-    }
-
-    async function handleTriggerReport() {
-        setTriggering(true);
-        setError(null);
-        setTriggerMessage(null);
-        try {
-            await fetchCall({
-                url: `${API_URL}/discord/reports/trigger`,
-                method: "POST",
-                body: { reportType: "summary" },
-            });
-            setTriggerMessage(
-                "Rapport-anmodning sendt. Tjek din Discord-standardkanal om et øjeblik."
-            );
-        } catch (e) {
-            setError(e instanceof Error ? e.message : "Kunne ikke udløse rapport.");
-        } finally {
-            setTriggering(false);
-        }
-    }
-
-    return (
-        <Segment className="settings-panel">
-            <Header as="h2" className="settings-title">
-                Discord
-            </Header>
-            <p className="settings-subtitle">
-                Kobler din UptimeDaddy-konto til en server og standardkanal, så{" "}
-                <code>/daddy-report</code>, planlagte rapporter og manuelle udtræk ved hvor de skal
-                poste. Slå <strong>Developer Mode</strong> til i Discord → højreklik server →{" "}
-                Copy Server ID; højreklik kanal → Copy Channel ID.
-            </p>
-
-            {loading ? (
-                <Loader active inline="centered" content="Henter integration…" />
-            ) : (
-                <Form className="settings-form" onSubmit={handleSave}>
-                    {error ? (
-                        <Message negative onDismiss={() => setError(null)}>
-                            {error}
-                        </Message>
-                    ) : null}
-                    {success ? (
-                        <Message positive onDismiss={() => setSuccess(null)} content={success} />
-                    ) : null}
-                    {triggerMessage ? (
-                        <Message info onDismiss={() => setTriggerMessage(null)} content={triggerMessage} />
-                    ) : null}
-
-                    <Form.Input
-                        label="Guild ID (server)"
-                        placeholder="1234567890123456789"
-                        value={guildId}
-                        onChange={(event) => setGuildId(event.target.value)}
-                        required
-                    />
-                    <Form.Input
-                        label="Standardkanal-ID"
-                        placeholder="1234567890123456789"
-                        value={defaultChannelId}
-                        onChange={(event) => setDefaultChannelId(event.target.value)}
-                        required
-                    />
-                    <Form.Checkbox
-                        label="Integration aktiv"
-                        checked={enabled}
-                        onChange={(_, d) => setEnabled(Boolean(d.checked))}
-                    />
-
-                    <div className="settings-actions">
-                        <Button type="submit" primary loading={saving} disabled={saving}>
-                            Gem Discord-integration
-                        </Button>
-                        <Button
-                            type="button"
-                            loading={triggering}
-                            disabled={triggering || saving || !guildId.trim() || !defaultChannelId.trim()}
-                            onClick={() => void handleTriggerReport()}
-                        >
-                            Send testrapport nu
-                        </Button>
-                    </div>
-                </Form>
-            )}
-        </Segment>
-    );
+function Notifications({ discord = false }) {
+  const path = discord ? "/discord/integration" : "/email/notifications";
+  const { data, loading, error, refresh } = useResource(path, false, discord);
+  const [state, set] = useState({});
+  async function save(e) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    set({ busy:true });
+    try {
+      const body = { enabled:form.has("enabled") };
+      if (discord) Object.assign(body, {guildId:form.get("guildId").trim(), defaultChannelId:form.get("channel").trim()});
+      await api(path, "PUT", body);
+      await refresh();
+      set({ success:"Indstillingerne er gemt." });
+    } catch (e) { set({ error:e.message }); }
+  }
+  async function test() {
+    set({ busy:true });
+    try {
+      const result = await (discord ? api("/discord/reports/trigger", "POST", { reportType:"summary" }) : api(path + "/test", "POST"));
+      set({ success:discord ? "Rapporten er bestilt til den gemte standardkanal." : result?.message || "Testmailen er sendt." });
+    } catch (e) { set({ error:e.message }); }
+  }
+  return <section className="ud-panel ud-stack">
+    <h2>{discord ? "Discord" : "E-mail"}</h2>
+    {loading ? <p>Henter indstillinger…</p> : error ? <p className="ud-error" role="alert">{error}</p> :
+      <form className="ud-stack" onSubmit={save}>
+        {discord ? <>
+          <p className="ud-meta">Vælg server og standardkanal til rapporter og alarmer. Du kan vælge en anden kanal for hvert tjek under Monitorer.</p>
+          <div className="ud-fields">
+            <label className="ud-field">Server-id<input name="guildId" defaultValue={data?.guildId || ""} required inputMode="numeric"/></label>
+            <label className="ud-field">Standardkanal-id<input name="channel" defaultValue={data?.defaultChannelId || ""} required inputMode="numeric"/></label>
+          </div>
+        </> : !data?.configured && <p className="ud-note">SMTP er ikke konfigureret på serveren. E-mails afsendes først, når den er klar.</p>}
+        <label className="ud-check"><input name="enabled" type="checkbox" defaultChecked={data?.enabled !== false}/>
+          {discord ? "Aktivér integrationen" : "Send e-mail ved nedbrud og genoprettelse"}
+        </label>
+        <div className="ud-actions">
+          <button className="ud-primary" disabled={state.busy}>Gem {discord ? "Discord" : "e-mail"}</button>
+          <button type="button" disabled={state.busy || !(discord ? data?.enabled : data?.configured)} onClick={test}>
+            {discord ? "Send testrapport" : "Send testmail"}
+          </button>
+        </div>
+      </form>}
+    <Feedback state={state}/>
+  </section>;
 }
 
-function Settings() {
-    const authPayload = getAuthPayload();
-    const [fullName, setFullName] = useState(getfullNameFromPayload(authPayload));
-    const [email, setEmail] = useState(getEmailFromPayload(authPayload));
-
-    return (
-        <>
-            <Navbar />
-            <Container className="settings-page-container">
-                <Segment className="settings-panel">
-                    <Header as="h2" className="settings-title">User Settings</Header>
-                    <p className="settings-subtitle">Simple account preferences for your dashboard.</p>
-
-                    <Form className="settings-form">
-                        <Form.Input
-                            label="Display Name"
-                            placeholder="Your display name"
-                            value={fullName}
-                            onChange={(event) => setFullName(event.target.value)}
-                        />
-
-                        <Form.Input
-                            type="email"
-                            label="Email"
-                            placeholder="you@example.com"
-                            value={email}
-                            onChange={(event) => setEmail(event.target.value)}
-                        />
-
-                        <div className="settings-actions">
-                            <Button>Save</Button>
-                        </div>
-
-                    </Form>
-                </Segment>
-
-                <DiscordSettingsPanel />
-                <EmailSettingsPanel />
-            </Container>
-        </>
-    );
+export default function Settings() {
+  const { user, canManage, workspace } = useWorkspace();
+  return <>
+    <div className="ud-titleline"><h1>Indstillinger</h1><Link to="/workspace">Administrér arbejdsområde</Link></div>
+    <div className="ud-stack">
+      <Account/>
+      {user.canReview && <Review/>}
+      <div className="ud-between">
+        <h2>Alarmer i {workspace.name}</h2><Link to="/on-call">Vagtplan og øvrige kanaler</Link>
+      </div>
+      {canManage ? <><Notifications/><Notifications discord/></> : <p className="ud-note">En administrator kan opdatere dit teams alarmer.</p>}
+    </div>
+  </>;
 }
-
-export default Settings;

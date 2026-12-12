@@ -5,8 +5,7 @@
 #   2. Tunnel ingress: *.mercantec.tech → http://localhost:80
 #   3. Traefik (Dokploy): Host(`<domæne>`) → container-port
 #
-# Kun frontend, API og accounts er eksponeret via Traefik.
-# Postgres, MQTT, http-requester og discord-worker er kun på det interne netværk.
+# Kun frontend eksponeres. Nginx sender /api til API'et på det private net.
 #
 # Lokal udvikling med host-porte:
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
@@ -37,6 +36,37 @@ services:
     networks:
       - internal
 
+  prepare:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+    environment:
+      PGHOST: postgres
+      PGUSER: uptimedaddy
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: uptimedaddy
+    volumes:
+      - worker-access:/run/uptime
+      - upgrades:/upgrade
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        if [ ! -s /run/uptime/worker-key ]; then
+          od -An -N 48 -tx1 /dev/urandom | tr -d ' \n' > /run/uptime/key.tmp
+          chmod 0444 /run/uptime/key.tmp
+          mv /run/uptime/key.tmp /run/uptime/worker-key
+        fi
+        legacy=$$(psql -v ON_ERROR_STOP=1 -Atc "select exists(select from pg_tables where schemaname='public' and tablename='monitors') and not exists(select from pg_tables where schemaname='public' and tablename='Workspaces')")
+        if [ ! -s /upgrade/before-v2.dump ] && [ "$$legacy" = t ]; then
+          pg_dump --format=custom > /upgrade/before-v2.tmp
+          pg_restore --list /upgrade/before-v2.tmp >/dev/null
+          mv /upgrade/before-v2.tmp /upgrade/before-v2.dump
+        fi
+
   uptimedaddy-api:
     build:
       context: ./Backend
@@ -44,14 +74,6 @@ services:
     restart: unless-stopped
     networks:
       - internal
-      - dokploy-network
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=dokploy-network
-      - traefik.http.routers.uptimedaddy-api.rule=Host(`${API_DOMAIN:-api-uptimedaddy.mercantec.tech}`)
-      - traefik.http.routers.uptimedaddy-api.entrypoints=web
-      - traefik.http.routers.uptimedaddy-api.service=uptimedaddy-api
-      - traefik.http.services.uptimedaddy-api.loadbalancer.server.port=8080
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/alive"]
       interval: 10s
@@ -62,11 +84,22 @@ services:
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=uptimedaddy;Username=uptimedaddy;Password=${POSTGRES_PASSWORD}"
       Mqtt__Host: mqtt
       Mqtt__Port: "1883"
-      Jwt__Key: ${JWT_SECRET}
-      ASPNETCORE_ENVIRONMENT: Development
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://uptimedaddy.mercantec.tech}
+      LEGACY_JWT_SECRET: ${JWT_SECRET:-}
+      LEGACY_JWT_ISSUER: ${JWT_ISSUER:-}
+      AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.mercantec.tech}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-mercantec-apps}
+      MIGRATION_REVIEWERS: ${MIGRATION_REVIEWERS:-}
+      RUNTIME_CONFIG_DIR: /var/uptimedaddy/config
+      KEY_DIRECTORY: /var/uptimedaddy/keys
+      WORKER_KEY: ${WORKER_KEY:-}
+      WORKER_KEY_FILE: /run/uptime/worker-key
+      WebPush__PublicKey: ${WEBPUSH_PUBLIC_KEY:-}
+      WebPush__PrivateKey: ${WEBPUSH_PRIVATE_KEY:-}
+      WebPush__Subject: ${WEBPUSH_SUBJECT:-}
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       Site__PublicBaseUrl: ${PUBLIC_SITE_URL:-https://uptimedaddy.mercantec.tech}
-      Site__ApiPublicBaseUrl: ${VITE_API_URL:-https://api-uptimedaddy.mercantec.tech/api}
+      Site__ApiPublicBaseUrl: ${PUBLIC_SITE_URL:-https://uptimedaddy.mercantec.tech}/api
       Email__Enabled: ${EMAIL_ENABLED:-true}
       Email__SmtpHost: ${EMAIL_SMTP_HOST:-}
       Email__SmtpPort: ${EMAIL_SMTP_PORT:-587}
@@ -77,7 +110,12 @@ services:
       Email__FromName: ${EMAIL_FROM_NAME:-UptimeDaddy}
       Email__ReplyToAddress: ${EMAIL_REPLY_TO_ADDRESS:-}
       Email__NotificationCooldownSeconds: ${EMAIL_NOTIFICATION_COOLDOWN_SECONDS:-60}
+    volumes:
+      - worker-access:/run/uptime:ro
+      - runtime:/var/uptimedaddy
     depends_on:
+      prepare:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       mqtt:
@@ -92,14 +130,6 @@ services:
     restart: unless-stopped
     networks:
       - internal
-      - dokploy-network
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=dokploy-network
-      - traefik.http.routers.uptimedaddy-accounts.rule=Host(`${ACCOUNTS_DOMAIN:-acc-uptimedaddy.mercantec.tech}`)
-      - traefik.http.routers.uptimedaddy-accounts.entrypoints=web
-      - traefik.http.routers.uptimedaddy-accounts.service=uptimedaddy-accounts
-      - traefik.http.services.uptimedaddy-accounts.loadbalancer.server.port=6969
     healthcheck:
       test:
         [
@@ -121,13 +151,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: uptimedaddy
       PORT: ":6969"
-      JWT_SECRET: ${JWT_SECRET}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://uptimedaddy.mercantec.tech}
-      MERCANTEC_CLIENT_ID: ${MERCANTEC_CLIENT_ID:-}
-      MERCANTEC_CLIENT_SECRET: ${MERCANTEC_CLIENT_SECRET:-}
-      MERCANTEC_ISSUER: ${MERCANTEC_ISSUER:-https://auth.mercantec.tech}
-      MERCANTEC_AUDIENCE: ${MERCANTEC_AUDIENCE:-mercantec-apps}
+
     depends_on:
+      prepare:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
 
@@ -161,7 +188,7 @@ services:
       POSTGRES_DB: uptimedaddy
       MQTT_HOST: mqtt
       MQTT_PORT: "1883"
-      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
       DISCORD_WORKER_METRICS_ADDR: ":6970"
       DISCORD_SLASH_GUILD_ID: ${DISCORD_SLASH_GUILD_ID:-}
     depends_on:
@@ -179,13 +206,16 @@ services:
       - internal
     environment:
       MQTT_HOST: mqtt
-      ACCOUNTS_HOST: service-account
       API_HOST: uptimedaddy-api
-      PORT_ACCOUNT: "6969"
       PORT_WEBSITES: "8080"
       MQTT_PORT: "1883"
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      WORKER_KEY: ${WORKER_KEY:-}
+      WORKER_KEY_FILE: /run/uptime/worker-key
+      HTTP_ALLOWED_HOSTS: ${HTTP_ALLOWED_HOSTS:-}
+      MEASUREMENT_SPOOL: /var/spool/uptimedaddy
+    volumes:
+      - worker-access:/run/uptime:ro
+      - measurement-spool:/var/spool/uptimedaddy
     depends_on:
       mqtt:
         condition: service_started
@@ -199,10 +229,10 @@ services:
       context: ./Frontend/Uptime-Daddy
       dockerfile: Dockerfile
       args:
-        VITE_ACCOUNTS_URL: ${VITE_ACCOUNTS_URL:-https://acc-uptimedaddy.mercantec.tech/accounts}
-        VITE_API_URL: ${VITE_API_URL:-https://api-uptimedaddy.mercantec.tech/api}
+        VITE_PUBLIC_HOST: ${FRONTEND_DOMAIN:-uptimedaddy.mercantec.tech}
+        VITE_API_URL: /api
         VITE_BUILD_ID: ${VITE_BUILD_ID:-local}
-        VITE_MERCANTEC_CLIENT_ID: ${VITE_MERCANTEC_CLIENT_ID:-}
+        VITE_MERCANTEC_CLIENT_ID: ${VITE_MERCANTEC_CLIENT_ID:-${MERCANTEC_CLIENT_ID:-}}
         VITE_MERCANTEC_ISSUER: ${VITE_MERCANTEC_ISSUER:-https://auth.mercantec.tech}
     restart: unless-stopped
     networks:
@@ -222,6 +252,10 @@ services:
         condition: service_healthy
 
 volumes:
+  measurement-spool:
+  worker-access:
+  runtime:
+  upgrades:
   pgdata:
 
 networks:

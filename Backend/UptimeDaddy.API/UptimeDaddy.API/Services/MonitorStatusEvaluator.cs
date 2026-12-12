@@ -8,6 +8,8 @@ namespace UptimeDaddy.API.Services
 
         public static bool IsMeasurementUp(Measurement m)
         {
+            if (m.Succeeded.HasValue)
+                return m.Succeeded.Value;
             if (!IsUp(m.StatusCode))
                 return false;
             if (m.KeywordMatched.HasValue && !m.KeywordMatched.Value)

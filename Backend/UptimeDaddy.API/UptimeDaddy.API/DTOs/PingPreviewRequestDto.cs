@@ -1,7 +1,7 @@
-﻿namespace UptimeDaddy.API.DTOs
+namespace UptimeDaddy.API.DTOs;
+
+public class PingPreviewRequestDto : CreateMonitorPathDto
 {
-    public class PingPreviewRequestDto
-    {
-        public string Url { get; set; } = string.Empty;
-    }
+    public string Url { get; set; } = string.Empty;
+    public int IntervalTime { get; set; } = 60;
 }

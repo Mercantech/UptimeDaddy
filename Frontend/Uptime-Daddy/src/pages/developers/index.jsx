@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { Container, Header, Segment } from "semantic-ui-react";
-import Navbar from "../../molecules/navbar/navbar";
 import CreditsBanner from "../../components/CreditsBanner";
 import {
 	DEV_YOUTUBE_URL,
@@ -15,7 +14,6 @@ import "./style.css";
 export default function DevelopersPage() {
 	return (
 		<>
-			<Navbar />
 			<Container className="developers-page-container">
 				<Header as="h1" className="developers-title">
 					<a

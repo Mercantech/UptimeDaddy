@@ -1,127 +1,53 @@
-﻿using System.Text;
 using System.Text.Json;
 using MQTTnet;
-using Microsoft.Extensions.Configuration;
+using MQTTnet.Protocol;
+using UptimeDaddy.API.DTOs;
 
-namespace UptimeDaddy.API.Services
+namespace UptimeDaddy.API.Services;
+
+public sealed class MqttPublishService(IConfiguration configuration, ILogger<MqttPublishService> logger)
+    : IMqttPublishService
 {
-    public class MqttPublishService : IMqttPublishService
+    internal static MqttClientOptions Options(IConfiguration configuration)
     {
-        private readonly IConfiguration _configuration;
+        var builder = new MqttClientOptionsBuilder()
+            .WithTcpServer(configuration["Mqtt:Host"] ?? "mqtt", configuration.GetValue("Mqtt:Port", 1883))
+            .WithTimeout(TimeSpan.FromSeconds(5));
+        if (!string.IsNullOrEmpty(configuration["MQTT_USER"]))
+            builder.WithCredentials(configuration["MQTT_USER"], configuration["MQTT_PASSWORD"]);
+        return builder.Build();
+    }
 
-        public MqttPublishService(IConfiguration configuration)
+    private async Task PublishAsync(string topic, object data, bool required = false)
+    {
+        using var client = new MqttClientFactory().CreateMqttClient();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
         {
-            _configuration = configuration;
+            await client.ConnectAsync(Options(configuration), timeout.Token);
+            var message = new MqttApplicationMessageBuilder().WithTopic(topic)
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                .WithPayload(JsonSerializer.SerializeToUtf8Bytes(data, CheckOptions.Json)).Build();
+            await client.PublishAsync(message, timeout.Token);
         }
-
-        private async Task PublishAsync(string topic, object payloadObject)
+        catch (Exception e)
         {
-            var host = _configuration["Mqtt:Host"];
-            var port = int.Parse(_configuration["Mqtt:Port"] ?? "1883");
-
-            if (string.IsNullOrWhiteSpace(host))
-            {
-                Console.WriteLine("MQTT host is not configured.");
-                return;
-            }
-
-            var factory = new MqttClientFactory();
-            var client = factory.CreateMqttClient();
-
-            var options = new MqttClientOptionsBuilder()
-                .WithTcpServer(host, port)
-                .Build();
-
-            var payload = JsonSerializer.Serialize(payloadObject);
-
-            var message = new MqttApplicationMessageBuilder()
-                .WithTopic(topic)
-                .WithPayload(Encoding.UTF8.GetBytes(payload))
-                .Build();
-
-            try
-            {
-                await client.ConnectAsync(options);
-                await client.PublishAsync(message);
-                await client.DisconnectAsync();
-                Console.WriteLine($"MQTT publish: {topic}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"MQTT publish failed ({topic}): {ex.Message}");
-            }
-        }
-
-        public Task PublishMonitorPathCreatedAsync(
-            long userId,
-            long monitorPathId,
-            string baseUrl,
-            string path,
-            int intervalTime,
-            string? keyword = null,
-            bool keywordMustContain = true)
-        {
-            return PublishAsync("uptime/monitors/created", new
-            {
-                type = "monitor_path_created",
-                userId,
-                monitorPathId,
-                baseUrl,
-                path,
-                fullUrl = MonitorUrlParser.BuildFullUrl(baseUrl, path),
-                interval_time = intervalTime,
-                keyword,
-                keyword_must_contain = keywordMustContain,
-                timestamp = DateTime.UtcNow
-            });
-        }
-
-        public Task PublishMonitorPathDeletedAsync(long userId, long monitorPathId)
-        {
-            return PublishAsync("uptime/monitors/deleted", new
-            {
-                type = "monitor_path_deleted",
-                userId,
-                monitorPathId,
-                timestamp = DateTime.UtcNow
-            });
-        }
-
-        public Task PublishMonitorPathUpdatedAsync(
-            long userId,
-            long monitorPathId,
-            string baseUrl,
-            string path,
-            int intervalTime,
-            string? keyword = null,
-            bool keywordMustContain = true)
-        {
-            return PublishAsync("uptime/monitors/updated", new
-            {
-                type = "monitor_path_updated",
-                userId,
-                monitorPathId,
-                baseUrl,
-                path,
-                fullUrl = MonitorUrlParser.BuildFullUrl(baseUrl, path),
-                interval_time = intervalTime,
-                keyword,
-                keyword_must_contain = keywordMustContain,
-                timestamp = DateTime.UtcNow
-            });
-        }
-
-        public Task PublishPingPreviewAsync(string requestId, string url, string? keyword = null, bool keywordMustContain = true)
-        {
-            return PublishAsync("uptime/ping/requests", new
-            {
-                type = "ping_preview",
-                requestId,
-                path = url,
-                keyword,
-                keyword_must_contain = keywordMustContain,
-                timestamp = DateTime.UtcNow
-            });
+            logger.LogWarning("MQTT {Topic} kunne ikke sendes ({Failure}).", topic, e.GetType().Name);
+            if (required) throw new InvalidOperationException("MQTT er utilgængelig.", e);
         }
     }
+
+    private Task Changed(long id) =>
+        PublishAsync("uptime/monitors/changed", new { version = 2, monitorPathId = id });
+
+    public Task PublishMonitorPathCreatedAsync(long userId, long monitorPathId, string baseUrl, string path,
+        int intervalTime, string? keyword = null, bool keywordMustContain = true) => Changed(monitorPathId);
+
+    public Task PublishMonitorPathUpdatedAsync(long userId, long monitorPathId, string baseUrl, string path,
+        int intervalTime, string? keyword = null, bool keywordMustContain = true) => Changed(monitorPathId);
+
+    public Task PublishMonitorPathDeletedAsync(long userId, long monitorPathId) => Changed(monitorPathId);
+
+    public Task PublishPingPreviewAsync(string requestId, CheckTask task) =>
+        PublishAsync("uptime/ping/requests", new { version = 2, requestId, task, timestamp = DateTime.UtcNow }, true);
 }

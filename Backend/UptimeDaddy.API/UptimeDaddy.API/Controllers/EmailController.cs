@@ -38,7 +38,7 @@ public class EmailController : ControllerBase
             return Unauthorized("Kunne ikke finde bruger-id i token.");
 
         var user = await _db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == userId);
+            .FirstOrDefaultAsync(u => u.Id == User.ActorId());
 
         if (user == null)
             return NotFound();
@@ -48,7 +48,7 @@ public class EmailController : ControllerBase
 
         return Ok(new
         {
-            email = user.Email,
+            email = user.Email.EndsWith("@workspace.invalid") ? User.FindFirst("email")?.Value : user.Email,
             enabled = preference?.Enabled ?? true,
             configured = _emailService.IsConfigured
         });
@@ -101,7 +101,7 @@ public class EmailController : ControllerBase
         if (!_emailService.IsConfigured)
             return BadRequest(new { message = "SMTP er ikke konfigureret på serveren." });
 
-        var (sent, error) = await _emailNotifier.TrySendTestAsync(_db, userId, HttpContext.RequestAborted);
+        var (sent, error) = await _emailNotifier.TrySendTestAsync(_db, User.ActorId(), HttpContext.RequestAborted);
         if (!sent)
             return BadRequest(new { message = error ?? "Kunne ikke sende testmail." });
 

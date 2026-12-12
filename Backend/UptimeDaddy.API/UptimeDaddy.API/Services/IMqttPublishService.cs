@@ -13,7 +13,7 @@ namespace UptimeDaddy.API.Services
 
         Task PublishMonitorPathDeletedAsync(long userId, long monitorPathId);
 
-        Task PublishPingPreviewAsync(string requestId, string url, string? keyword = null, bool keywordMustContain = true);
+        Task PublishPingPreviewAsync(string requestId, UptimeDaddy.API.DTOs.CheckTask task);
 
         Task PublishMonitorPathUpdatedAsync(
             long userId,

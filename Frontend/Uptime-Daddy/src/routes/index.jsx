@@ -1,108 +1,66 @@
-import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { hasAuthToken } from "../util/auth";
-import Loader from "../atoms/loader/loader.jsx";
+import { lazy, Suspense, useEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { hasAuthToken, localReturn, LINK, RETURN } from "../util/auth";
 
+const PrivateLayout = lazy(() => import("../PrivateLayout"));
 const Login = lazy(() => import("../pages/login/login"));
-const Register = lazy(() => import("../pages/register/register"));
-const App = lazy(() => import("../App"));
+const Callback = lazy(() => import("../pages/auth/MercantecCallback"));
+const Dashboard = lazy(() => import("../App"));
 const Settings = lazy(() => import("../pages/settings"));
-const PublicBoardPage = lazy(() => import("../pages/publicBoard/PublicBoardPage.jsx"));
-const DashboardBuilderPage = lazy(() => import("../pages/dashboardBuilder/DashboardBuilderPage.jsx"));
-const IncidentsPage = lazy(() => import("../pages/incidents/index.jsx"));
-const DevelopersPage = lazy(() => import("../pages/developers/index.jsx"));
-const DeveloperDetailPage = lazy(() => import("../pages/developers/DeveloperDetailPage.jsx"));
-const MercantecCallback = lazy(() => import("../pages/auth/MercantecCallback.jsx"));
+const Team = lazy(() => import("../Team"));
+const PublicBoard = lazy(() => import("../pages/publicBoard/PublicBoardPage"));
+const Builder = lazy(() => import("../pages/dashboardBuilder/DashboardBuilderPage"));
+const Operations = lazy(() => import("../operations/OperationsPage"));
+const Developers = lazy(() => import("../pages/developers"));
+const Developer = lazy(() => import("../pages/developers/DeveloperDetailPage"));
 
-function ProtectedRoute({ children }) {
-  return hasAuthToken() ? children : <Navigate to="/login" replace />;
+function RedirectLogin() {
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    sessionStorage.setItem(RETURN, localReturn(pathname + search + hash));
+    navigate("/login", { replace: true });
+  }, [navigate, pathname, search, hash]);
+  return null;
 }
 
-function PublicOnlyRoute({ children }) {
-  return hasAuthToken() ? <Navigate to="/" replace /> : children;
+function PrivateRoute() {
+  if (!hasAuthToken()) return <RedirectLogin/>;
+  if (sessionStorage.getItem(LINK)) return <Navigate to="/auth/mercantec/callback" replace/>;
+  return <PrivateLayout/>;
 }
 
-function RouteFallback() {
-  return <Loader isLoading text="Indlæser…" />;
+function LoginRoute() {
+  return hasAuthToken() ? <Navigate to="/" replace/> : <Login/>;
 }
+
+const publicHost = (import.meta.env.VITE_PUBLIC_HOST || "").split(":")[0].toLowerCase();
+const byDomain = publicHost && ![publicHost, "localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 
 export default function Router() {
-  return (
-    <BrowserRouter>
-      <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route
-            path="/login"
-            element={
-              <PublicOnlyRoute>
-                <Login />
-              </PublicOnlyRoute>
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              <PublicOnlyRoute>
-                <Register />
-              </PublicOnlyRoute>
-            }
-          />
-          <Route path="/auth/mercantec/callback" element={<MercantecCallback />} />
-          <Route path="/b/:boardId" element={<PublicBoardPage />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <App />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <ProtectedRoute>
-                <Settings />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/dashboard-builder"
-            element={
-              <ProtectedRoute>
-                <DashboardBuilderPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/incidents"
-            element={
-              <ProtectedRoute>
-                <IncidentsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/developers"
-            element={
-              <ProtectedRoute>
-                <DevelopersPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/developers/:slug"
-            element={
-              <ProtectedRoute>
-                <DeveloperDetailPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="*"
-            element={<Navigate to={hasAuthToken() ? "/" : "/login"} replace />}
-          />
-        </Routes>
-      </Suspense>
-    </BrowserRouter>
-  );
+  return <BrowserRouter>
+    <Suspense fallback={<div className="ud-loading" role="status">Indlæser…</div>}>
+      <Routes>
+        <Route path="/login" element={<LoginRoute/>}/>
+        <Route path="/register" element={<Navigate to="/login" replace/>}/>
+        <Route path="/auth/mercantec/callback" element={<Callback/>}/>
+        <Route path="/b/:boardId" element={<PublicBoard/>}/>
+        {byDomain && <Route path="/" element={<PublicBoard/>}/>}
+        <Route element={<PrivateRoute/>}>
+          {!byDomain && <Route path="/" element={<Dashboard/>}/>}
+          <Route path="/monitors" element={<Dashboard list/>}/>
+          <Route path="/monitors/:monitorId" element={<Dashboard list/>}/>
+          <Route path="/settings" element={<Settings/>}/>
+          <Route path="/workspace" element={<Team/>}/>
+          <Route path="/join/:token" element={<Team/>}/>
+          <Route path="/dashboard-builder" element={<Builder/>}/>
+          {["/incidents", "/incidents/:incidentId", "/inbox", "/on-call", "/maintenance"].map(path =>
+            <Route key={path} path={path} element={<Operations/>}/>)}
+          <Route path="/developers" element={<Developers/>}/>
+          <Route path="/developers/:slug" element={<Developer/>}/>
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace/>}/>
+      </Routes>
+    </Suspense>
+  </BrowserRouter>;
 }

@@ -1,129 +1,69 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Loader, Message, Button, Segment, Header, Image } from "semantic-ui-react";
-import logo from "../../assets/logo.png";
-import { setAuthTokens } from "../../util/auth.js";
-import {
-  MERCANTEC_EXCHANGE_URL,
-  consumeStoredPkce,
-  getRedirectUri,
-} from "../../util/mercantec.js";
+import { completeMercantecLogin } from "../../util/mercantec";
+import { api } from "../../util/api";
+import { clearPreviousLogin, getAccessToken, hasAuthToken, LINK, localReturn, RETURN } from "../../util/auth";
 
-function MercantecCallback() {
-  const navigate = useNavigate();
-  const [errorMessage, setErrorMessage] = useState("");
-  const hasRun = useRef(false);
-
-  useEffect(() => {
-    // Undgå dobbelt-kørsel (React StrictMode) — koden kan kun indløses én gang.
-    if (hasRun.current) return;
-    hasRun.current = true;
-
-    const completeLogin = async () => {
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get("code");
-      const returnedState = params.get("state");
-      const oauthError = params.get("error");
-
-      const { state: savedState, codeVerifier } = consumeStoredPkce();
-
-      if (oauthError) {
-        setErrorMessage(`Mercantec afviste login: ${oauthError}`);
-        return;
-      }
-
-      if (!code || !returnedState) {
-        setErrorMessage("Ugyldigt svar fra Mercantec (manglende code/state).");
-        return;
-      }
-
-      if (!savedState || !codeVerifier) {
-        setErrorMessage("Login-sessionen udløb. Prøv at logge ind igen.");
-        return;
-      }
-
-      if (returnedState !== savedState) {
-        setErrorMessage("Sikkerhedstjek fejlede (state matcher ikke). Prøv igen.");
-        return;
-      }
-
-      try {
-        const response = await fetch(MERCANTEC_EXCHANGE_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            code,
-            codeVerifier,
-            redirectUri: getRedirectUri(),
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error("Kunne ikke fuldføre login mod Mercantec.");
-        }
-
-        const data = await response.json().catch(() => ({}));
-        const accessToken = data?.accessToken ?? data?.token;
-        const refreshToken = data?.refreshToken ?? data?.refresh;
-
-        if (!accessToken) {
-          throw new Error("Login lykkedes, men der kom intet token retur.");
-        }
-
-        setAuthTokens({ accessToken, refreshToken });
-        navigate("/", { replace: true });
-      } catch (error) {
-        if (error instanceof TypeError) {
-          setErrorMessage("Netværksfejl. Tjek at accounts-tjenesten kører.");
-        } else {
-          setErrorMessage(error.message || "Login mislykkedes.");
-        }
-      }
-    };
-
-    completeLogin();
-  }, [navigate]);
-
-  return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: "#091413",
-        padding: "2rem",
-      }}
-    >
-      <Segment
-        basic
-        style={{ maxWidth: 420, width: "100%", textAlign: "center" }}
-      >
-        <Image src={logo} alt="Uptime Daddy Logo" size="small" centered />
-        {errorMessage ? (
-          <>
-            <Header as="h3" style={{ color: "#B0E4CC", marginTop: "1.5rem" }}>
-              Login mislykkedes
-            </Header>
-            <Message negative content={errorMessage} />
-            <Button
-              primary
-              content="Tilbage til login"
-              style={{ backgroundColor: "#408A71", color: "white" }}
-              onClick={() => navigate("/login", { replace: true })}
-            />
-          </>
-        ) : (
-          <>
-            <Header as="h3" style={{ color: "#B0E4CC", marginTop: "1.5rem" }}>
-              Logger ind med Mercantec…
-            </Header>
-            <Loader active inline size="large" style={{ marginTop: "1rem" }} />
-          </>
-        )}
-      </Segment>
-    </div>
-  );
+// Kun visningsnavn. API'et validerer identiteten og rettighederne.
+function displayIdentity() {
+  try {
+    const body = getAccessToken().split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(body), c => c.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    return claims.email || claims.name || "din aktuelle Mercantec-konto";
+  } catch { return "din aktuelle Mercantec-konto"; }
 }
 
-export default MercantecCallback;
+export default function MercantecCallback() {
+  const navigate = useNavigate();
+  const [link, setLink] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const started = useRef(false);
+
+  function finish(manual = false) {
+    const path = localReturn(sessionStorage.getItem(RETURN));
+    sessionStorage.removeItem(LINK);
+    sessionStorage.removeItem(RETURN);
+    clearPreviousLogin();
+    navigate(manual ? "/settings#konto" : path, { replace: true });
+  }
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const existing = JSON.parse(sessionStorage.getItem(LINK) || "null");
+    const resume = existing && hasAuthToken() && !location.search;
+    (resume ? Promise.resolve() : completeMercantecLogin())
+      .then(() => {
+        if (existing) setLink(existing);
+        else finish();
+      })
+      .catch(e => setError(e.message));
+    // OAuth-koden er til engangsbrug, også ved StrictMode-genmontering.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      await api("/migration/confirm", "POST", { ticket: link.ticket });
+      finish();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+
+  return <main className="ud-entry">
+    <section>
+      <span className="ud-brand">UptimeDaddy</span>
+      {link ? <>
+        <h1>Tilknyt konto</h1>
+        <p>Vil du knytte dine monitorer og historik fra <strong>{link.email}</strong> til <strong>{displayIdentity()}</strong>?</p>
+        <button className="ud-primary" disabled={busy} onClick={confirm}>Bekræft tilknytning</button>
+        <button disabled={busy} onClick={() => finish(!!error)}>{error ? "Anmod om manuel tilknytning" : "Fortsæt uden tilknytning"}</button>
+      </> : error ? <button onClick={() => navigate("/login", { replace: true })}>Tilbage til login</button> : <h1>Logger ind…</h1>}
+      {error && <p className="ud-error" role="alert">{error}</p>}
+    </section>
+  </main>;
+}

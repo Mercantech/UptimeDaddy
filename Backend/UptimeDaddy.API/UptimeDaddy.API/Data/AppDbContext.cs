@@ -1,9 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using UptimeDaddy.API.Models;
 
 namespace UptimeDaddy.API.Data
 {
-    public class AppDbContext : DbContext
+    public partial class AppDbContext : DbContext
     {
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
@@ -163,6 +163,9 @@ namespace UptimeDaddy.API.Data
                 .HasIndex(e => new { e.MonitorPathId, e.OccurredAt })
                 .IsDescending(false, true)
                 .HasDatabaseName("ix_monitor_incident_events_path_occurred_desc");
+            ConfigurePlatform(modelBuilder);
+            ConfigureOperations(modelBuilder);
+            ConfigureChecks(modelBuilder);
         }
     }
 }

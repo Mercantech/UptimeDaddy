@@ -7,10 +7,9 @@ import (
 	"os"
 
 	"github.com/Mercantec-GHC/h5-h5-projekt-template/Uptime-Daddy/db"
-	"github.com/Mercantec-GHC/h5-h5-projekt-template/Uptime-Daddy/handler"
-	"github.com/Mercantec-GHC/h5-h5-projekt-template/Uptime-Daddy/middleware"
+
 	"github.com/Mercantec-GHC/h5-h5-projekt-template/Uptime-Daddy/models"
-	"github.com/Mercantec-GHC/h5-h5-projekt-template/Uptime-Daddy/routes"
+
 	"github.com/joho/godotenv"
 )
 
@@ -37,17 +36,11 @@ func main() {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	routes.RegisterAccountRoutes(mux, routes.AccountHandlers{
-		Register:       handler.CreateAccountHandler,
-		Login:          handler.LoginHandler,
-		Refresh:        handler.RefreshTokenHandler,
-		MercantecOAuth: handler.MercantecOAuthHandler,
-	})
-
-	handlerWithCORS := middleware.WithCORS(mux)
+	// Browser logins now go directly to Mercantec Auth. This internal
+	// service owns only the legacy accounts schema and readiness check.
 
 	log.Printf("Server running on %s", port)
-	if err := http.ListenAndServe(port, handlerWithCORS); err != nil {
+	if err := http.ListenAndServe(port, mux); err != nil {
 		log.Fatal("Server failed:", err)
 	}
 }

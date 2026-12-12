@@ -1,19 +1,11 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
-namespace UptimeDaddy.API.DTOs
+namespace UptimeDaddy.API.DTOs;
+
+public class MqttFaviconUpdateDto
 {
-    public class MqttFaviconUpdateDto
-    {
-        [JsonPropertyName("monitor_id")]
-        public long MonitorId { get; set; }
-
-        [JsonPropertyName("path")]
-        public string Path { get; set; } = string.Empty;
-
-        [JsonPropertyName("user_id")]
-        public long UserId { get; set; }
-
-        [JsonPropertyName("favicon")]
-        public string Favicon { get; set; } = string.Empty;
-    }
+    [JsonPropertyName("monitor_id")] public long MonitorId { get; set; }
+    [JsonPropertyName("path_id")] public long PathId { get; set; }
+    [JsonPropertyName("config_version")] public long ConfigVersion { get; set; }
+    [JsonPropertyName("favicon")] public string Favicon { get; set; } = string.Empty;
 }
