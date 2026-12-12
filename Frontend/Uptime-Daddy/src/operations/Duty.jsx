@@ -2,6 +2,7 @@ import Daddy from "../Daddy";
 import { useState } from "react";
 import { Bell, CalendarDays, Plus, Trash2 } from "lucide-react";
 import { useWorkspace } from "../workspace";
+import { registerPushWorker } from "../util/pushWorker";
 import { channels, clock, isoInZone, ops, severity, useAction, useFeed } from "./shared";
 import { DeliveryList } from "./IncidentDetail";
 import { zones } from "./shared";
@@ -152,7 +153,7 @@ function Channels({ data }) {
   async function device(remove) {
     if (!remove && await Notification.requestPermission() !== "granted")
       throw new Error("Giv UptimeDaddy tilladelse til notifikationer i browserens indstillinger.");
-    await navigator.serviceWorker.register("/uptime-push.js");
+    await registerPushWorker();
     const registration = await navigator.serviceWorker.ready;
     let subscription = await registration.pushManager.getSubscription();
     if (!subscription && remove) throw new Error("Denne browser er ikke tilmeldt.");

@@ -1,10 +1,17 @@
 import { defineConfig } from 'vite'
 import process from 'node:process'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
+
+const pushVersion = createHash('sha256')
+  .update(readFileSync(new URL('./public/uptime-push.js', import.meta.url)))
+  .digest('hex').slice(0, 12)
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  define: { 'import.meta.env.UPTIME_PUSH_VERSION': JSON.stringify(pushVersion) },
   css: {
     transformer: 'postcss',
   },

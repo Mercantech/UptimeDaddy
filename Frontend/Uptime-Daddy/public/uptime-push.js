@@ -1,4 +1,7 @@
 /* global clients */
+// This worker only handles notifications. It can replace the old icon immediately.
+self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
+
 self.addEventListener("push", event => {
   if (!event.data) return;
   const { message, tag, url } = event.data.json();

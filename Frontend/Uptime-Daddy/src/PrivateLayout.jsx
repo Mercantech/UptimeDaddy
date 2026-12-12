@@ -8,6 +8,7 @@ import {
 import { Workspace, useWorkspace, useWorkspaceProfile } from "./workspace";
 import { useOperations } from "./operations/shared";
 import { logout } from "./util/auth";
+import { refreshExistingPushWorker } from "./util/pushWorker";
 
 const primary = [
   ["/", "Overblik", LayoutDashboard], ["/monitors", "Monitorer", Activity],
@@ -108,6 +109,10 @@ function Shell() {
 
 export default function PrivateLayout() {
   const profile = useWorkspaceProfile();
+  useEffect(() => {
+    // Offline browsers keep the current worker and retry on the next visit.
+    refreshExistingPushWorker().catch(() => {});
+  }, []);
   if (!profile.workspace) return <main className="ud-entry">
     <section className="ud-welcome"><Daddy variant="coffee"/>
     {profile.error ? <><h1>Kunne ikke åbne dit område</h1>

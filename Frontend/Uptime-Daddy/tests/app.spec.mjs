@@ -100,6 +100,23 @@ for (const width of [390, 1440]) {
   });
 }
 
+test("En eksisterende push-worker får nyt ikon uden at tilmelde enheden igen", async ({page}) => {
+  const state = await setup(page);
+  await page.goto("/");
+  await expect(page.getByText("3 af 4")).toBeVisible();
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register("/uptime-push.js");
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () =>
+    (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL
+  )).toMatch(/\/uptime-push\.js\?v=[0-9a-f]{12}$/);
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(1);
+  expect(state.calls.some(call => call.path === "/operations/device")).toBe(false);
+});
+
 test("Maskotten hjælper i indstillinger og præsenterer holdet på mobil", async ({page}, testInfo) => {
   await setup(page);
   await page.setViewportSize({width:360, height:800});
