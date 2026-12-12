@@ -4,6 +4,7 @@ import { useWorkspace } from "../../workspace";
 import { api } from "../../util/api";
 import { useResource } from "../../util/useResource";
 import { logout } from "../../util/auth";
+import Daddy from "../../Daddy";
 
 function Feedback({ state }) {
   if (state.error) return <p role="alert" className="ud-error">{state.error}</p>;
@@ -34,7 +35,9 @@ function Account() {
     {approved && <p className="ud-success">Din tidligere konto er tilknyttet.</p>}
     {user.migrationStatus === "rejected" && <p className="ud-error">Din anmodning blev afvist. Kontrollér adressen, før du prøver igen.</p>}
     {!pending && !approved && <>
-      <p className="ud-meta">Hvis du mangler dine gamle monitorer, kan du bede om manuel tilknytning. En administrator skal først bekræfte dit ejerskab.</p>
+      <div className="ud-mascot-note"><Daddy variant="coffee"/>
+        <p className="ud-meta">Savner du dine gamle monitorer? Skriv den e-mailadresse, du brugte hos UptimeDaddy. En administrator skal bekræfte, at kontoen er din.</p>
+      </div>
       <form className="ud-fields" onSubmit={request}>
         <label className="ud-field">Tidligere e-mailadresse<input name="email" type="email" maxLength={254} required/></label>
         <button disabled={state.busy}>Anmod om tilknytning</button>

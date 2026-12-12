@@ -1,6 +1,7 @@
+import Daddy from "../Daddy";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowRight, ArrowLeftRight, Check, CheckCircle, Inbox, UserCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, ArrowLeftRight, Check, CheckCircle, UserCheck } from "lucide-react";
 import { useWorkspace } from "../workspace";
 import { clock, elapsed, ops, severity, useAction, useFeed } from "./shared";
 import IncidentDetail from "./IncidentDetail";
@@ -28,7 +29,7 @@ function useListPosition(ready) {
   };
 }
 
-function CaseRow({ item, inbox, action }) {
+function CaseRow({ item, inbox, action, lead }) {
   const { workspace } = useWorkspace();
   const to = "/incidents/" + item.id + "?workspace=" + item.workspaceId;
   const origin = { source: inbox ? "/inbox" : "/", origin: workspace.id };
@@ -36,7 +37,8 @@ function CaseRow({ item, inbox, action }) {
     : item.affected.length < item.impactCount ? "Delvist genoprettet" : "Nedbrud";
   const direct = (type) => action.run(() => ops("cases/" + item.id, "POST",
     { action: type, version: item.version }, item.workspaceId), "Du har nu ansvaret for sagen.");
-  return <article className="op-case">
+  return <article className={lead ? "op-case op-lead" : "op-case"}>
+    {lead && <Daddy variant="king"/>}
     <div className="op-grow">
       <div className="op-inline">
         <span className={item.recoveredAt ? "op-state ok" : "op-state"}>
@@ -60,12 +62,12 @@ function CaseRow({ item, inbox, action }) {
   </article>;
 }
 
-function CaseRows({ items, inbox = false }) {
+function CaseRows({ items, inbox = false, summary = false }) {
   const action = useAction();
   return <>
     {action.error && <p role="alert" className="ud-error">{action.error}</p>}
     {action.notice && <p role="status" className="op-note">{action.notice}</p>}
-    {items.map(item => <CaseRow key={item.id} item={item} inbox={inbox} action={action}/>)}
+    {items.map((item, index) => <CaseRow lead={summary && index === 0} key={item.id} item={item} inbox={inbox} action={action}/>)}
   </>;
 }
 
@@ -74,7 +76,7 @@ export function OperationsSummary({ operations }) {
     {operations.at && " Seneste opdatering " + clock(operations.at)} <button onClick={operations.refresh}>Hent igen</button></p>;
   if (!operations.alerts.length) return null;
   return <section className="ops op-box op-alert" aria-label="Aktive hændelser">
-    <CaseRows items={operations.alerts.slice(0, 3)}/>
+    <CaseRows items={operations.alerts.slice(0, 3)} summary/>
     {operations.alerts.length > 3 && <Link to="/incidents?status=active">Se alle {operations.alerts.length} aktive hændelser</Link>}
   </section>;
 }
@@ -111,7 +113,13 @@ function InboxPage({ overview }) {
     </article>)}
     <section className="op-box" onClickCapture={capture}>
       <CaseRows items={visible} inbox/>
-      {!visible.length && !overview.loading && !overview.error && <div className="op-empty"><Inbox/>Ingen sager i dette udvalg.</div>}
+      {!visible.length && !overview.loading && !overview.error && <div className="op-empty">
+        <Daddy variant="coffee"/><div>
+          {filter === "all" && !overview.transfers.length
+            ? <><h2>Indbakken er tom</h2><p>Jeg holder øje. Du kan roligt hente en kop kaffe.</p></>
+            : <p>Ingen sager i dette udvalg.</p>}
+        </div>
+      </div>}
     </section>
   </>;
 }
@@ -146,7 +154,7 @@ function Archive({ overview }) {
     {feed.error && <p className="ud-error" role="alert">{feed.error}</p>}
     <section className="op-box op-list" onClickCapture={capture}>
       {!data && !feed.error && <p role="status">Henter historik…</p>}
-      {data && !count && <p className="op-empty"><CheckCircle/>Ingen hændelser matcher dit valg.</p>}
+      {data && !count && <p className="op-empty"><Daddy variant="coffee"/>Ingen hændelser matcher dit valg.</p>}
       {data?.items.map(i => old
         ? <article key={i.id} className="op-inline"><span className={i.isUp ? "op-state ok" : "op-state"}>{i.isUp ? "Genoprettet" : "Nedbrud"}</span>
           <strong className="op-grow">{i.websiteUrl}</strong><span>{i.statusCode || "Ukendt"}</span><small>{clock(i.occurredAt)}

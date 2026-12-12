@@ -6,6 +6,18 @@ using UptimeDaddy.API.Models;
 
 namespace UptimeDaddy.API.Services
 {
+    // The original illustration is the same for every board. Encode it once per deployment.
+    public sealed class BoardMascot
+    {
+        public string? PngBase64 { get; }
+
+        public BoardMascot(IWebHostEnvironment env)
+        {
+            var logo = Path.Combine(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), "logo.png");
+            if (File.Exists(logo)) PngBase64 = Convert.ToBase64String(File.ReadAllBytes(logo));
+        }
+    }
+
     public sealed record BoardSharePreview(
         string BoardName,
         string DisplayName,
@@ -127,49 +139,62 @@ namespace UptimeDaddy.API.Services
                 """;
         }
 
-        public static string BuildOgImageSvg(BoardSharePreview preview)
+        public static string BuildOgImageSvg(BoardSharePreview preview, BoardMascot artwork)
         {
-            var boardName = EscapeSvg(preview.DisplayName.Length>22 ? preview.DisplayName[..21]+"…" : preview.DisplayName);
-            var statusLabel = EscapeSvg(preview.OverallLabel);
-            var componentLabel = EscapeSvg($"{preview.ComponentCount} komponenter");
-            var statusColor = preview.OverallUp ? "#4ea584" : "#d4a054";
-            var statusGlow = preview.OverallUp ? "#1f8b68" : "#8a5a2f";
+            var name = EscapeSvg(preview.DisplayName);
+            var status = EscapeSvg(preview.OverallLabel);
+            var components = preview.ComponentCount == 1 ? "1 komponent" : $"{preview.ComponentCount} komponenter";
+            var statusColor = preview.OverallUp ? "#0a694d" : "#8a5412";
+            var title = BoardTitle(preview.DisplayName);
+            // The original PNG includes transparent margins. Keep its 3:2 proportions.
+            var mascot = artwork.PngBase64 == null ? "" : $"""
+                <image x="558" y="74" width="768" height="512"
+                  href="data:image/png;base64,{artwork.PngBase64}"/>
+                """;
 
             return $"""
-                <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="UptimeDaddy status for {boardName}">
-                  <defs>
-                    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stop-color="#091413"/>
-                      <stop offset="55%" stop-color="#0b1d19"/>
-                      <stop offset="100%" stop-color="#0f1f1c"/>
-                    </linearGradient>
-                    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stop-color="#1f8b68"/>
-                      <stop offset="100%" stop-color="#408a71"/>
-                    </linearGradient>
-                    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feGaussianBlur stdDeviation="12" result="blur"/>
-                      <feMerge>
-                        <feMergeNode in="blur"/>
-                        <feMergeNode in="SourceGraphic"/>
-                      </feMerge>
-                    </filter>
-                  </defs>
-                  <rect width="1200" height="630" fill="url(#bg)"/>
-                  <rect x="28" y="28" width="1144" height="574" rx="28" fill="none" stroke="#2f6d59" stroke-width="2"/>
-                  <rect x="56" y="56" width="1088" height="518" rx="22" fill="#0b1d19" stroke="#1e3d34"/>
-                  <text x="88" y="118" fill="#6d9084" font-family="Segoe UI, system-ui, sans-serif" font-size="28" font-weight="600" letter-spacing="4">UPTIMEDADDY</text>
-                  <text x="88" y="210" fill="#e8fff6" font-family="Segoe UI, system-ui, sans-serif" font-size="66" font-weight="700">{boardName}</text>
-                  <text x="88" y="262" fill="#8aa89c" font-family="Segoe UI, system-ui, sans-serif" font-size="30">Aktuel driftsstatus</text>
-                  <rect x="88" y="300" width="360" height="58" rx="29" fill="{statusGlow}" opacity="0.35"/>
-                  <rect x="88" y="300" width="360" height="58" rx="29" fill="none" stroke="{statusColor}" stroke-width="2"/>
-                  <circle cx="122" cy="329" r="10" fill="{statusColor}" filter="url(#glow)"/>
-                  <text x="148" y="338" fill="{statusColor}" font-family="Segoe UI, system-ui, sans-serif" font-size="28" font-weight="700">{statusLabel}</text>
-                  <text x="88" y="410" fill="#9bcbb8" font-family="Segoe UI, system-ui, sans-serif" font-size="26">{componentLabel}</text>
-                  <rect x="88" y="470" width="1024" height="12" rx="6" fill="#132821"/>
-                  <text x="88" y="540" fill="#408a71" font-family="Segoe UI, system-ui, sans-serif" font-size="22">Driftsovervågning · Mercantec</text>
+                <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img"
+                     aria-label="{name} · {status}" font-family="Segoe UI, Arial, sans-serif">
+                  <title>{name} · {status}</title>
+                  <rect width="1200" height="630" fill="#eff6f2"/>
+                  <circle cx="970" cy="315" r="248" fill="#daefe4"/>
+                  {mascot}
+                  <text x="76" y="113" font-size="26" font-weight="600" letter-spacing="3" fill="#526760">DRIFTSSTATUS</text>
+                  {title}
+                  <circle cx="92" cy="365" r="14" fill="{statusColor}"/>
+                  <text x="124" y="378" font-size="38" font-weight="700" fill="{statusColor}">{status}</text>
+                  <text x="76" y="435" font-size="29" fill="#526760">{components}</text>
+                  <text x="76" y="554" font-weight="700" font-size="32" fill="#0a694d">Uptime<tspan fill="#132d26">Daddy</tspan></text>
                 </svg>
                 """;
+        }
+
+        private static string BoardTitle(string value)
+        {
+            // Reserve a separate column for the mascot. Keep accents and emoji together.
+            var title = new System.Globalization.StringInfo(value.Trim());
+            var lines = new List<string>();
+            if (title.LengthInTextElements > 22)
+            {
+                var first = title.SubstringByTextElements(0, 22);
+                var space = first.LastIndexOf(' ');
+                if (space > 8) first = first[..space];
+                lines.Add(first);
+                title = new System.Globalization.StringInfo(title.String[first.Length..].TrimStart());
+            }
+            lines.Add(title.LengthInTextElements > 22 ? title.SubstringByTextElements(0,21) + "…" : title.String);
+            // Conservative glyph widths keep long all-caps names out of the illustration.
+            var widest = lines.Max(line => line.Sum(c => c switch
+            {
+                ' ' or 'i' or 'l' or 'j' => 0.36,
+                'm' or 'w' or 'W' or 'M' or 'Æ' or 'æ' or > 'ÿ' => 1.05,
+                _ when char.IsUpper(c) => 0.82,
+                _ => 0.65
+            }));
+            var size = Math.Min(72, (int)(660 / Math.Max(1, widest)));
+            var top = lines.Count == 1 ? 260 : 211;
+            return string.Join("\n", lines.Select((line, i) =>
+                $"""<text x="76" y="{top + i * 72}" font-size="{size}" font-weight="700" fill="#132d26">{EscapeSvg(line)}</text>"""));
         }
 
         private static string EscapeSvg(string value) =>

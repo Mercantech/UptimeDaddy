@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import { Container, Header, Segment } from "semantic-ui-react";
 import CreditsBanner from "../../components/CreditsBanner";
+import Daddy from "../../Daddy";
 import {
-	DEV_YOUTUBE_URL,
 	DEVELOPERS,
 	PLATFORM_PARTS,
 	PROJECT_VISION,
@@ -15,20 +15,16 @@ export default function DevelopersPage() {
 	return (
 		<>
 			<Container className="developers-page-container">
-				<Header as="h1" className="developers-title">
-					<a
-						href={DEV_YOUTUBE_URL}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="credits-easter-egg-link"
-					>
-						Skud ud til udviklerne
-					</a>
-				</Header>
-				<p className="developers-lead">{PROJECT_VISION}</p>
-				<p className="developers-report-meta">
-					{REPORT_META.school} · {REPORT_META.title} · afleveret {REPORT_META.delivered}
-				</p>
+				<header className="developers-intro">
+					<div>
+						<Header as="h1" className="developers-title">Holdet bag UptimeDaddy</Header>
+						<p className="developers-lead">{PROJECT_VISION}</p>
+						<p className="developers-report-meta">
+							{REPORT_META.school} · {REPORT_META.title} · afleveret {REPORT_META.delivered}
+						</p>
+					</div>
+					<Daddy variant="desk"/>
+				</header>
 
 				<CreditsBanner compact />
 

@@ -1,3 +1,4 @@
+import Daddy from "../../Daddy";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { completeMercantecLogin } from "../../util/mercantec";
@@ -55,7 +56,8 @@ export default function MercantecCallback() {
   }
 
   return <main className="ud-entry">
-    <section>
+    <section className="ud-welcome">
+      <Daddy variant="coffee"/>
       <span className="ud-brand">UptimeDaddy</span>
       {link ? <>
         <h1>Tilknyt konto</h1>

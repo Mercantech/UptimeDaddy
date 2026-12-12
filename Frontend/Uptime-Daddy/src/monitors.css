@@ -60,7 +60,32 @@ a.ud-service:hover strong { color: var(--strong); }
 .ud-key summary:hover { color: var(--strong); }
 .ud-key p, .ud-key form { margin-top: 12px; max-width: 75ch; }
 .ud-key form { align-items: end; }
-.ud-empty { text-align: center; display: grid; justify-items: center; gap: 13px; border: 1px dashed var(--stroke); padding: 50px 16px; border-radius: var(--r); }
+.ud-watch {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2vw, 28px);
+  padding: 12px clamp(14px, 2vw, 23px);
+  border-radius: calc(var(--r) + 3px);
+  background: linear-gradient(105deg, var(--accent), var(--pale));
+  border: 1px solid var(--stroke);
+}
+.ud-watch .ud-daddy { width: clamp(84px, 9vw, 112px); }
+.ud-watch h2 { display: flex; align-items: center; gap: 9px; font-size: clamp(19px, 1.65vw, 24px); }
+.ud-watch h2 svg { inline-size: 1.06em; block-size: 1.06em; }
+.ud-watch p { margin-top: 5px; color: var(--quiet); }
+.ud-watch-good h2 { color: var(--strong); }
+.ud-watch-down { background: var(--redbg); }
+.ud-watch-down h2 { color: var(--red); }
+.ud-watch-planned, .ud-watch-waiting { background: var(--pale); }
+.ud-watch-planned h2 { color: var(--warn); }
+@media (max-width: 600px) {
+  .ud-watch .ud-daddy { width: clamp(64px, 19vw, 94px); }
+  .ud-watch h2 { display: block; font-size: 18px; }
+  .ud-watch h2 svg { vertical-align: -.16em; margin-right: 5px; }
+  .ud-watch p { font-size: 14px; }
+}
+.ud-empty .ud-daddy { width: min(94%, 336px); margin-bottom: 7px; }
+.ud-empty { text-align: center; display: grid; justify-items: center; gap: 13px; background: var(--pale); padding: 32px 16px; border-radius: var(--r); }
 .ud-empty svg { color: var(--strong); width: 30px; height: 30px; }
 .ud-empty button svg { width: 16px; height: 16px; color: inherit; }
 .ud-empty p { font-size: 14px; color: var(--quiet); margin-bottom: 7px; }

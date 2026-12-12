@@ -1,6 +1,8 @@
 dialog.ck-editor { width: 674px; padding: 0; max-height: 92dvh; }
 .ck-editor > header, .ck-editor footer { position: sticky; z-index: 1; background: var(--bg); padding: 15px 23px; }
 .ck-editor > header { top: 0; border-bottom: 1px solid var(--stroke); }
+.ck-editor .ud-mascot-note { gap: 12px; }
+.ck-editor .ud-mascot-note > .ud-daddy { width: 54px; }
 .ck-editor footer { bottom: 0; border-top: 1px solid var(--stroke); display: grid; gap: 10px; }
 .ck-editor footer .ud-actions { justify-content: flex-end; }
 .ck-editor .ck-content { margin: 0; padding: 21px 23px; border: 0; }

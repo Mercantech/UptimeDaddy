@@ -1,3 +1,4 @@
+import Daddy from "./Daddy";
 import { createElement, Suspense, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -62,7 +63,9 @@ function Shell() {
     <aside className="ud-rail">
       <header className="ud-tools">
         <div className="ud-logo">
-          <NavLink className="ud-brand" to="/">UptimeDaddy</NavLink>
+          <NavLink className="ud-brand" to="/" aria-label="UptimeDaddy" title="UptimeDaddy">
+            <Daddy variant="peek"/><span>UptimeDaddy</span>
+          </NavLink>
           <button type="button" className="ud-plain ud-fold" onClick={fold} aria-expanded={!folded}
             aria-label={folded ? "Fold menuen ud" : "Klap menuen sammen"} title={folded ? "Fold menuen ud" : "Klap menuen sammen"}><PanelLeft/></button>
         </div>
@@ -89,7 +92,7 @@ function Shell() {
       </div>
     </aside>
     <dialog className="ud-more" ref={dialog} onClose={() => { setMenu(false); toggle.current?.focus(); }} aria-label="Flere sider">
-      <div className="ud-between"><strong>{name}</strong><button aria-label="Luk menu" onClick={() => dialog.current.close()}><X/></button></div>
+      <div className="ud-between"><div className="ud-actions"><Daddy variant="coffee"/><strong>{name}</strong></div><button aria-label="Luk menu" onClick={() => dialog.current.close()}><X/></button></div>
       <nav aria-label="Andre sider">{secondary.map(link)}</nav>
       <button className="ud-nav-link ud-plain" onClick={() => logout()}><LogOut/>Log ud</button>
     </dialog>
@@ -106,10 +109,12 @@ function Shell() {
 export default function PrivateLayout() {
   const profile = useWorkspaceProfile();
   if (!profile.workspace) return <main className="ud-entry">
-    {profile.error ? <section><h1>Kunne ikke åbne dit område</h1>
+    <section className="ud-welcome"><Daddy variant="coffee"/>
+    {profile.error ? <><h1>Kunne ikke åbne dit område</h1>
       <p role="alert">{profile.error}</p><button className="ud-primary" onClick={profile.reload}>Prøv igen</button>
       <button onClick={() => logout()}>Log ud</button>
-    </section> : <p role="status">Henter arbejdsområder…</p>}
+    </> : <p role="status">Henter arbejdsområder…</p>}
+    </section>
   </main>;
   return <Workspace.Provider value={profile}><Shell key={profile.workspace.id}/></Workspace.Provider>;
 }

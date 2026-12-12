@@ -1,6 +1,13 @@
 .ud-body .developers-page-container.ui.container { width: 100% !important; margin-inline: 0 !important; line-height: 1.55; }
 .developers-page-container .ui.header { font-family: var(--text); color: var(--ink); }
 .developers-title.ui.header { margin-bottom: 12px; }
+.developers-intro { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 20px; }
+.developers-intro .ud-daddy { width: min(36%, 330px); }
+.developers-intro .developers-report-meta { margin-bottom: 0; }
+@media (max-width: 700px) {
+  .developers-intro { flex-direction: column-reverse; gap: 12px; }
+  .developers-intro .ud-daddy { width: min(82%, 280px); }
+}
 .developers-lead { max-width: 62ch; }
 .developers-report-meta, .developer-detail-header .sub.header { color: var(--quiet) !important; font-size: 13px; margin: 7px 0 23px; }
 .developers-page-container .ui.segment { background-color: var(--bg); border: 1px solid var(--stroke); border-radius: var(--r); box-shadow: none; padding: 18px; margin-bottom: 19px; }

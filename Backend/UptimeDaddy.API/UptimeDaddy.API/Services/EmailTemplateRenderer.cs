@@ -1,3 +1,6 @@
+using System.Net;
+using MimeKit;
+
 namespace UptimeDaddy.API.Services;
 
 public sealed class EmailTemplateRenderer(IWebHostEnvironment env)
@@ -33,6 +36,27 @@ public sealed class EmailTemplateRenderer(IWebHostEnvironment env)
         ];
     }
 
+    public async Task<MimeEntity> BuildBodyAsync(EmailMessage message, CancellationToken ct = default)
+    {
+        // Monitor templates provide a complete document. Incident and subscription
+        // notifications supply HTML fragments and share the same inline mascot.
+        var complete = message.HtmlBody.TrimStart().StartsWith("<!DOCTYPE html>", StringComparison.OrdinalIgnoreCase);
+        var builder = new BodyBuilder
+        {
+            HtmlBody = complete ? message.HtmlBody : await RenderLayoutAsync(
+                message.HtmlBody, message.Subject, cancellationToken: ct)
+        };
+        var images = message.InlineImages ?? [];
+        if (!complete) images = [.. images, .. LogoInlineImages()];
+        foreach (var image in images.DistinctBy(i => i.ContentId))
+        {
+            if (!File.Exists(image.FilePath)) continue;
+            var resource = await builder.LinkedResources.AddAsync(image.FilePath, ct);
+            resource.ContentId = image.ContentId;
+        }
+        return builder.ToMessageBody();
+    }
+
     public async Task<string> RenderLayoutAsync(
         string contentHtml,
         string preheader,
@@ -41,15 +65,20 @@ public sealed class EmailTemplateRenderer(IWebHostEnvironment env)
     {
         var dashboardFooter = string.IsNullOrWhiteSpace(dashboardUrl)
             ? string.Empty
-            : $" <a href=\"{System.Net.WebUtility.HtmlEncode(dashboardUrl)}\" style=\"color:#4ea584;text-decoration:underline;\">Åbn dashboard</a>";
+            : $" <a href=\"{WebUtility.HtmlEncode(dashboardUrl)}\" style=\"color:#a0eccb;text-decoration:underline;\">Åbn dashboard</a>";
 
         var values = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["brandTitle"] = "UptimeDaddy",
-            ["preheader"] = preheader,
-            ["logoSrc"] = $"cid:{LogoContentId}",
-            ["content"] = contentHtml,
-            ["dashboardFooter"] = dashboardFooter
+            ["preheader"] = WebUtility.HtmlEncode(preheader),
+            ["mascot"] = LogoFilePath == null ? "" : $"""
+                <td width="216" align="center" style="width:39%;vertical-align:middle;">
+                  <img src="cid:{LogoContentId}" alt="UptimeDaddy med krone og kaffe" width="216" height="144"
+                    style="display:block;width:100%;max-width:216px;height:auto;border:0;" />
+                </td>
+                """,
+            ["dashboardFooter"] = dashboardFooter,
+            ["content"] = contentHtml
         };
 
         return await RenderAsync("layout.html", values, cancellationToken);
@@ -87,8 +116,8 @@ public sealed class EmailTemplateRenderer(IWebHostEnvironment env)
         return $"""
             <table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 0 0;">
               <tr>
-                <td style="border-radius:8px;background:#408a71;border:1px solid #4ea584;">
-                  <a href="{safe}" style="display:inline-block;padding:12px 22px;font-family:ui-monospace,Consolas,monospace;font-size:13px;font-weight:700;color:#091413;text-decoration:none;border-radius:8px;">Åbn UptimeDaddy</a>
+                <td style="border-radius:8px;background:#a0eccb;">
+                  <a href="{safe}" style="display:inline-block;padding:12px 22px;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;font-weight:700;color:#10211e;text-decoration:none;border-radius:8px;">Åbn UptimeDaddy</a>
                 </td>
               </tr>
             </table>

@@ -6,7 +6,8 @@ using UptimeDaddy.API.Options;
 
 namespace UptimeDaddy.API.Services;
 
-public sealed class SmtpEmailService(IOptions<EmailOptions> emailOptions, ILogger<SmtpEmailService> logger) : IEmailService
+public sealed class SmtpEmailService(IOptions<EmailOptions> emailOptions, ILogger<SmtpEmailService> logger,
+    EmailTemplateRenderer templates) : IEmailService
 {
     private readonly EmailOptions _options = emailOptions.Value;
 
@@ -26,21 +27,7 @@ public sealed class SmtpEmailService(IOptions<EmailOptions> emailOptions, ILogge
         if (!string.IsNullOrWhiteSpace(_options.ReplyToAddress))
             mime.ReplyTo.Add(MailboxAddress.Parse(_options.ReplyToAddress));
 
-        var builder = new BodyBuilder { HtmlBody = message.HtmlBody };
-
-        if (message.InlineImages is { Count: > 0 })
-        {
-            foreach (var image in message.InlineImages)
-            {
-                if (!File.Exists(image.FilePath))
-                    continue;
-
-                var resource = await builder.LinkedResources.AddAsync(image.FilePath, cancellationToken);
-                resource.ContentId = image.ContentId;
-            }
-        }
-
-        mime.Body = builder.ToMessageBody();
+        mime.Body = await templates.BuildBodyAsync(message, cancellationToken);
 
         using var client = new SmtpClient();
         await client.ConnectAsync(

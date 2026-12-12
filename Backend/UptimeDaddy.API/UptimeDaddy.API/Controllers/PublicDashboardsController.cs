@@ -134,13 +134,13 @@ namespace UptimeDaddy.API.Controllers
         [AllowAnonymous]
         [Produces("image/svg+xml")]
         [ResponseCache(Duration = 120, Location = ResponseCacheLocation.Any)]
-        public async Task<IActionResult> GetOgImage(string publicId)
+        public async Task<IActionResult> GetOgImage(string publicId, [FromServices] BoardMascot mascot)
         {
             var preview = await _shareService.GetSharePreviewAsync(publicId, HttpContext.RequestAborted, Request.Host.Host);
             if (preview == null)
                 return NotFound();
 
-            var svg = PublicBoardShareService.BuildOgImageSvg(preview);
+            var svg = PublicBoardShareService.BuildOgImageSvg(preview, mascot);
             return Content(svg, "image/svg+xml; charset=utf-8");
         }
 

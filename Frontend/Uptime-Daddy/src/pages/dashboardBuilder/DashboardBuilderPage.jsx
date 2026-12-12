@@ -263,8 +263,13 @@ function Builder() {
     {pending && <p role="status">Indlæser…</p>}
     {error && <p className="ud-error" role="alert">{error}</p>}
     {!id && !pending && <section className="ud-panel ud-stack">
-      <h2>Opret en statusside</h2>
-      <p className="ud-meta">Vælg et kort navn til linket. Du kan vælge tjenester og tjekke sidens udseende, inden du udgiver.</p>
+      <div className="ud-mascot-note">
+        <Daddy variant="coffee"/>
+        <div>
+          <h2>Opret en statusside</h2>
+          <p className="ud-meta">Vælg et kort navn til linket. Du kan vælge tjenester og tjekke sidens udseende, inden du udgiver.</p>
+        </div>
+      </div>
       <form className="ud-fields" onSubmit={create}>
         <label className="ud-field">Adresse efter /b/<input name="name" required maxLength={100} pattern=".*\S.*" placeholder="eksempel"/></label>
         <button disabled={result.busy} className="ud-primary"><Plus/>Opret kladde</button>
@@ -278,3 +283,4 @@ export default function DashboardBuilderPage() {
   const { canManage } = useWorkspace();
   return canManage ? <Builder/> : <p className="ud-note">En administrator kan oprette og ændre statussider.</p>;
 }
+import Daddy from "../../Daddy";

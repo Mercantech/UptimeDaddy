@@ -1,3 +1,4 @@
+import Daddy from "../Daddy";
 import { useState } from "react";
 import { Bell, CalendarDays, Plus, Trash2 } from "lucide-react";
 import { useWorkspace } from "../workspace";
@@ -209,8 +210,10 @@ export default function Duty() {
     {!data && !feed.error && <p role="status">Henter vagtplan…</p>}
     {data && <>
       <section className="op-box">
+        <div className="op-duty-lead"><Daddy variant="coffee"/><div>
         <h2>{data.people[data.primary] || "Ingen planlagt vagt"}{data.secondary && " · Anden vagt " + data.people[data.secondary]}</h2>
         <p className="op-hint">Bemanding ved vagtstart kl. {data.plan.start.slice(0,5)} frem til {data.plan.end.slice(0,5)} i lokal tid.</p>
+        </div></div>
         <div className="op-week">{data.week.map(day => <div key={day.instant} className="op-day">
           <small>{new Date(day.instant).toLocaleDateString("da-DK",{ weekday:"short",day:"numeric",month:"short",timeZone:zone })}</small>
           <b className={!day.member ? "op-gap" : ""}>{data.people[day.member] || "Ubemandet"}</b>

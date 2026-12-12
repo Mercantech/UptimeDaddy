@@ -1,0 +1,75 @@
+/* The character and wordmark are separate windows into the original UptimeDaddy artwork. */
+.ud-login {
+  --night: #07392e;
+  --night-edge: #052d27;
+  --light: #177057;
+  --line: rgb(183 255 210 / 11%);
+  --dots: rgb(215 252 217 / 13%);
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: minmax(0, 1.05fr) minmax(390px, 1fr);
+  align-items: center;
+  background: var(--bg);
+}
+.ud-login-art {
+  position: relative;
+  isolation: isolate;
+  align-self: stretch;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 5dvh, 60px);
+  padding-block: 36px;
+  background: radial-gradient(ellipse at 50% 58%, var(--light), var(--night) 60%, var(--night-edge));
+}
+.ud-login-art::before, .ud-login-art::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+}
+.ud-login-art::before {
+  inset: 0;
+  background: radial-gradient(circle, var(--dots) 1px, transparent 1.3px) center / 21px 21px;
+  mask-image: radial-gradient(ellipse at center, transparent 15%, black 70%);
+}
+.ud-login-art::after {
+  width: min(105%, 94dvh);
+  aspect-ratio: 1;
+  top: 58%;
+  transform: translateY(-50%);
+  background: repeating-radial-gradient(circle closest-side, transparent 0 19.6%, var(--line) 19.7% 20%);
+  mask-image: radial-gradient(closest-side, black 80%, transparent 100%);
+}
+.ud-login-art .ud-daddy-wordmark { width: min(73%, 55dvh, 520px); }
+.ud-login-art .ud-daddy-king { width: min(72%, 49dvh, 494px); }
+.ud-login-form {
+  justify-self: center;
+  width: min(78%, 390px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding-block: 40px;
+  overflow-wrap: anywhere;
+}
+.ud-login-form h1 { font-size: clamp(32px, 3.2vw, 46px); line-height: 1.08; letter-spacing: -.04em; }
+.ud-login-form > p:not(.ud-error) { font-size: 18px; color: var(--quiet); text-wrap: pretty; }
+.ud-login-form button { min-height: 50px; font-size: 16px; }
+.ud-login-form > p + button { margin-top: 10px; }
+.ud-login-form > small { margin-top: 8px; border-top: 1px solid var(--stroke); padding-top: 22px; font-size: 14px; }
+.ud-login-form > small strong { display: block; color: var(--ink); margin-bottom: 4px; }
+@media (max-width: 760px) {
+  .ud-login { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .ud-login-art { padding: clamp(22px, 3.5dvh, 36px) 0 16px; gap: clamp(10px, 2dvh, 24px); }
+  .ud-login-art .ud-daddy-wordmark { width: min(66%, 35dvh, 305px); }
+  .ud-login-art .ud-daddy-king { width: min(60%, 26dvh, 248px); }
+  .ud-login-form { width: min(calc(100% - 44px), 402px); padding: clamp(24px, 4dvh, 40px) 0 32px; gap: 13px; }
+  .ud-login-form > p:not(.ud-error) { font-size: 16px; }
+  .ud-login-form > small { padding-top: 17px; }
+}
+@media (max-height: 565px) and (max-width: 760px) {
+  .ud-login-art { flex-direction: row; padding-block: 10px; gap: 22px; }
+  .ud-login-art .ud-daddy-wordmark { width: min(52%, 250px); }
+  .ud-login-art .ud-daddy-king { width: 75px; }
+}

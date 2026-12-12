@@ -1,9 +1,10 @@
+import Daddy from "./Daddy";
 import { Band, MonitorIcon, State } from "./MonitorStatus";
 import { percent } from "./util/percent";
 import { lazy, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import {
-  Activity, ChevronRight, CircleCheck, Filter, Plus, RefreshCw, Search, TriangleAlert,
+  ChevronRight, CircleCheck, Filter, Plus, RefreshCw, Search, TriangleAlert, Wrench, CircleHelp,
 } from "lucide-react";
 import { useWorkspace } from "./workspace";
 import { useResource } from "./util/useResource";
@@ -50,7 +51,7 @@ function MonitorList({ rows, hours, search }) {
         <span className="ud-cover">{percent(summary.coveragePercent)}</span><ChevronRight/>
       </Link>;
     })}
-    {!rows.length && <p className="ud-note">Ingen monitorer matcher dit filter.</p>}
+    {!rows.length && <div className="ud-mascot-note"><Daddy variant="coffee"/><p>Jeg fandt ingen monitorer, der matcher dit filter.</p></div>}
     <details className="ud-key">
       <summary>Sådan beregnes oppetid</summary>
       <p>Oppetid er andelen af den målte tid, hvor alle tjek var i drift. Justeret oppetid udelader planlagt vedligehold. Dækningen viser, hvor meget af perioden der findes data for.</p>
@@ -59,13 +60,29 @@ function MonitorList({ rows, hours, search }) {
   </section>;
 }
 
-function Overview({ monitors, operations }) {
+function Watch({ monitors, operations, stale }) {
+  // A stale or incomplete response must never produce an all-clear.
+  if (!monitors.length || stale || operations.error || operations.loading || operations.alerts.length) return null;
+  const down = monitors.filter(m => !m.rollup.maintenanceNow && m.rollup.isUp === false).length;
+  const planned = monitors.some(m => m.rollup.maintenanceNow);
+  const missing = monitors.some(m => !m.rollup.maintenanceNow && m.rollup.isUp == null);
+  const [Icon, title, detail, tone] = down
+    ? [TriangleAlert, "Driftsforstyrrelser", "Jeg har markeret de tjenester, der fejler, øverst på listen.", "down"]
+    : planned ? [Wrench, "Vedligeholdelse i gang", "Jeg fortsætter med at måle, mens arbejdet står på.", "planned"]
+    : missing ? [CircleHelp, "Jeg mangler målinger", "En ukendt status betyder, at jeg mangler et aktuelt svar.", "waiting"]
+    : [CircleCheck, "Alle tjenester i drift", "Kaffen er varm. Jeg holder øje.", "good"];
+  return <section className={"ud-watch ud-watch-" + tone}>
+    <Daddy variant="king"/>
+    <div><h2><Icon/>{title}</h2><p>{detail}</p></div>
+  </section>;
+}
+
+function Overview({ monitors, operations, stale }) {
   const up = monitors.filter(m => m.rollup.isUp === true).length;
   const cases = operations.alerts?.length;
-  const allGood = up === monitors.length && monitors.length > 0 && !monitors.some(m => m.rollup.maintenanceNow);
   return <>
     <OperationsSummary operations={operations}/>
-    {allGood && cases === 0 && !operations.loading && <div className="ud-state ud-up"><CircleCheck/>Alle tjenester i drift</div>}
+    <Watch monitors={monitors} operations={operations} stale={stale}/>
     <div className="ud-stats">
       <Link to="/monitors"><small>I drift nu</small><strong>{up} af {monitors.length}</strong></Link>
       <Link to="/incidents"><small>Aktive sager</small><strong>{operations.loading || operations.error ? "—" : cases ?? "—"}</strong></Link>
@@ -123,7 +140,7 @@ export default function App({ list = false }) {
     {monitorId && data && <MonitorDetails monitor={data} period={period} hours={hours} search={search}
       onEdit={() => setEditing({ monitor: data })} onChange={update}/>}
     {!monitorId && data && <>
-      {!list && <Overview monitors={monitors} operations={operations}/>}
+      {!list && <Overview monitors={monitors} operations={operations} stale={!!error}/>}
       {monitors.length ? <>
         <div className="ud-toolbar">
           {period}
@@ -137,8 +154,9 @@ export default function App({ list = false }) {
         </div>
         <MonitorList rows={rows} hours={hours} search={search}/>
       </> : <section className="ud-empty">
-        <Activity/><h2>Ingen monitorer endnu</h2>
-        <p>{canEdit ? "Tilføj et website eller et andet tjek for at følge driften her." : "Når dit team har oprettet en monitor, kan du følge den her."}</p>
+        <Daddy variant="desk" alt="UptimeDaddy ved sin overvågningsskærm"/>
+        <h2>Ingen monitorer endnu</h2>
+        <p>{canEdit ? "Hvad skal jeg holde øje med? Tilføj dit første website, API eller job." : "Når dit team har oprettet en monitor, kan du følge den her."}</p>
         {!list && newButton}
       </section>}
     </>}

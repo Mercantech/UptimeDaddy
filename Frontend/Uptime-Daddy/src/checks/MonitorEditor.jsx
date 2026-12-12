@@ -158,8 +158,11 @@ export default function MonitorEditor({ monitor, onSaved, onClose }) {
   return <dialog ref={dialog} className="ck-editor" aria-labelledby="ck-heading"
     onCancel={e => { e.preventDefault(); close(); }}>
     <header className="ud-between">
-      <div><small>{workspace.name}</small>
-        <h2 id="ck-heading">{completed ? "Heartbeat er gemt" : monitor ? "Redigér monitor" : "Ny monitor"}</h2>
+      <div className="ud-mascot-note">
+        <Daddy variant="peek"/>
+        <div><small>{workspace.name}</small>
+          <h2 id="ck-heading">{completed ? "Heartbeat er gemt" : monitor ? "Redigér monitor" : "Ny monitor"}</h2>
+        </div>
       </div>
       <button type="button" className="ud-plain" disabled={busy} onClick={close} aria-label="Luk"><X /></button>
     </header>
@@ -258,3 +261,4 @@ export default function MonitorEditor({ monitor, onSaved, onClose }) {
     </form>}
   </dialog>;
 }
+import Daddy from "../Daddy";

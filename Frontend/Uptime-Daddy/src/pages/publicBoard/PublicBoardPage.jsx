@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { Bell, CalendarDays, CircleAlert, CircleCheck, CircleHelp, Wrench } from "lucide-react";
+import Daddy from "../../Daddy";
 import { Band } from "../../MonitorStatus";
 import { percent } from "../../util/percent";
 import { api } from "../../util/api";
@@ -38,10 +39,19 @@ export function PublicStatus({ data, hours, controls, footer }) {
   const logo = /^data:image\/(png|jpeg|webp);base64,/i.test(data.logo) && data.logo;
   return <article className="public-status" style={{ "--brand-color":color }}>
     <header className="pub-top">
-      <div className="ud-actions">{logo && <img src={logo} className="pub-logo" alt=""/>}<h1>{titleOf(data)}</h1></div>
-      {data.updatedAt && <small>Opdateret {date(data.updatedAt)}</small>}
+      {logo ? <img src={logo} className="pub-logo" alt=""/> : <Daddy variant="king" className="pub-daddy"/>}
+      <div className="pub-titles">
+        <h1>{titleOf(data)}</h1>
+        {data.updatedAt && <small>Opdateret {date(data.updatedAt)}</small>}
+      </div>
     </header>
-    <div className="pub-overall"><Status status={data.status} overall/>{controls}</div>
+    <div className="pub-overall">
+      <div>
+        <Status status={data.status} overall/>
+        {!data.items.length && <p className="pub-empty">Her kan du følge driften, så snart den første tjeneste er tilføjet.</p>}
+      </div>
+      {data.items.length > 0 && controls}
+    </div>
     {[...groups].map(([group, rows]) => <section key={group} className="pub-group">
       <h2>{group}</h2>
       {rows.map(item => <details className="pub-service" key={item.monitorId}>
@@ -78,7 +88,10 @@ export function PublicStatus({ data, hours, controls, footer }) {
       </article>)}
     </section>}
     {footer}
-    <footer>Driftsstatus fra <strong>UptimeDaddy</strong></footer>
+    <footer className={logo ? "pub-signature" : undefined}>
+      {logo && <Daddy variant="coffee" className="pub-daddy"/>}
+      <span>Driftsstatus fra <strong>UptimeDaddy</strong></span>
+    </footer>
   </article>;
 }
 
@@ -121,7 +134,10 @@ function MailAction({ kind, token }) {
   }
   return <main className="ud-entry">
     <section>
-      <span className="ud-brand">UptimeDaddy</span>
+      <div className="pub-signature">
+        <Daddy variant="coffee" className="pub-daddy"/>
+        <span className="ud-brand">UptimeDaddy</span>
+      </div>
       <h1>{confirm ? "Bekræft tilmelding" : "Afmeld beskeder"}</h1>
       {result.message ? <p className="ud-success" role="status">{result.message}</p> :
         <button className="ud-primary" disabled={result.busy} onClick={apply}>{confirm ? "Ja, send mig beskeder" : "Ja, afmeld mig"}</button>}
@@ -140,19 +156,27 @@ function Board({ boardId }) {
   useEffect(() => {
     document.title = data ? titleOf(data) + " – Driftsstatus" : "Driftsstatus";
   }, [data]);
+  if (loading) return <main className="pub-page"><p role="status">Henter driftsstatus…</p></main>;
+  if (!data) return <main className="pub-page pub-fallback">
+    <Daddy variant="king" className="pub-daddy"/>
+    <div role="alert">
+      <h1>Statussiden er ikke tilgængelig.</h1>
+      <p>Kontrollér linket eller prøv igen.</p>
+    </div>
+    <button className="ud-primary" onClick={refresh}>Hent igen</button>
+  </main>;
   return <main className="pub-page">
-    {loading && <p role="status">Henter driftsstatus…</p>}
-    {(error || (!loading && !data)) && <div className="ud-error" role="alert">
-      {data ? "Opdateringen mislykkedes. Viser senest kendte status." : "Statussiden er ikke tilgængelig. Kontrollér linket eller prøv igen."}
+    {error && <div className="ud-error" role="alert">
+      Opdateringen mislykkedes. Viser senest kendte status.
       <button onClick={refresh}>Hent igen</button>
     </div>}
-    {data && <PublicStatus data={data} hours={hours}
+    <PublicStatus data={data} hours={hours}
       controls={<label className="ud-actions">Historik
         <select value={hours} onChange={event => setParams({ hours:event.target.value }, {replace:true})}>
           {Object.entries(periods).map(([h, label]) => <option key={h} value={h}>{label}</option>)}
         </select>
       </label>}
-      footer={data.subscriptionsEnabled && data.items.length > 0 && <Subscription boardId={boardId} items={data.items}/>}/>}
+      footer={data.subscriptionsEnabled && data.items.length > 0 && <Subscription boardId={boardId} items={data.items}/>}/>
   </main>;
 }
 

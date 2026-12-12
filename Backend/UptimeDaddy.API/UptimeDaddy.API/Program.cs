@@ -51,13 +51,15 @@ builder.Services.AddSingleton<IEmailService>(sp =>
         return new NoOpEmailService(sp.GetRequiredService<ILogger<NoOpEmailService>>());
     return new SmtpEmailService(
         sp.GetRequiredService<IOptions<EmailOptions>>(),
-        sp.GetRequiredService<ILogger<SmtpEmailService>>());
+        sp.GetRequiredService<ILogger<SmtpEmailService>>(),
+        sp.GetRequiredService<EmailTemplateRenderer>());
 });
 builder.Services.AddSingleton<EmailTemplateRenderer>();
 builder.Services.AddScoped<MonitorStatusEmailNotifier>();
 builder.Services.AddScoped<MonitorStatusAlertService>();
 builder.Services.AddScoped<MonitorDashboardService>();
 builder.Services.AddScoped<PublicBoardShareService>();
+builder.Services.AddSingleton<BoardMascot>();
 builder.Services.AddScoped<SslExpiryAlertService>();
 builder.Services.AddSingleton<PingPreviewService>();
 builder.Services.AddHostedService<MqttService>();

@@ -80,6 +80,60 @@ async function setup(page, loggedIn = true) {
   return state;
 }
 
+async function expectMascot(locator) {
+  await expect(locator).toBeVisible();
+  await locator.locator("img").evaluate(img => img.decode());
+}
+
+for (const width of [390, 1440]) {
+  test("Maskot og login i " + width + " px", async ({ page }, testInfo) => {
+    await setup(page, false);
+    await page.setViewportSize({ width, height:844 });
+    await page.goto("/login");
+    const king = page.locator(".ud-login-art .ud-daddy-king");
+    await expectMascot(king);
+    await expectMascot(page.locator(".ud-login-art .ud-daddy-wordmark"));
+    expect((await king.boundingBox()).width).toBeGreaterThan(width > 760 ? 300 : 175);
+    await expect(page.getByRole("button", { name:"Log ind med Mercantec" })).toBeInViewport({ ratio:1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({path:testInfo.outputPath("login.png"), fullPage:true});
+  });
+}
+
+test("Maskotten hjælper i indstillinger og præsenterer holdet på mobil", async ({page}, testInfo) => {
+  await setup(page);
+  await page.setViewportSize({width:360, height:800});
+  for (const [path, selector] of [["settings","#konto .ud-daddy"], ["developers",".developers-intro .ud-daddy"]]) {
+    await page.goto("/" + path);
+    await expectMascot(page.locator(selector));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await page.screenshot({path:testInfo.outputPath(path + ".png")});
+  }
+});
+
+test("Maskotten viser kun grønt lys med friske målinger og ingen alarmer", async ({ page }, testInfo) => {
+  await setup(page);
+  let rows = monitors.slice(1);
+  await page.route("**/api/Monitors/dashboard**", route => rows ? route.fulfill({ json:rows }) : route.fulfill({status:503, json:{message:"Testfejl"}}));
+  await page.route("**/api/operations/overview**", route => route.fulfill({ json:{alerts:[],cases:[],inbox:[]} }));
+  await page.goto("/");
+  await expect(page.getByText("Alle tjenester i drift")).toBeVisible();
+  await expectMascot(page.locator(".ud-watch .ud-daddy"));
+  await page.screenshot({path:testInfo.outputPath("i-drift.png"), fullPage:true});
+  const refresh = page.getByRole("button", { name:"Opdatér" });
+  rows = null;
+  await refresh.click();
+  await expect(page.getByText(/Viser senest kendte data/)).toBeVisible();
+  await expect(page.getByText("Alle tjenester i drift")).toHaveCount(0);
+  rows = [{ ...monitors[1], rollup:{ ...monitors[1].rollup, isUp:null } }];
+  await refresh.click();
+  await expect(page.getByText("Jeg mangler målinger")).toBeVisible();
+  rows = [];
+  await refresh.click();
+  await expectMascot(page.locator(".ud-empty .ud-daddy-desk"));
+  await page.screenshot({path:testInfo.outputPath("opstart.png"), fullPage:true});
+});
+
 for (const width of [360,390,768,1440]) {
   test("Overblik, status og mobilnavigation i " + width + " px", async ({ page }, testInfo) => {
     await setup(page);
@@ -87,6 +141,9 @@ for (const width of [360,390,768,1440]) {
     await page.goto("/");
     await expect(page.getByText("3 af 4")).toBeVisible();
     await expect(page.getByText("Login svarer ikke")).toBeVisible();
+    await expectMascot(page.locator(".op-lead .ud-daddy"));
+    await expectMascot(page.locator(".ud-logo .ud-daddy"));
+    await expect(page.getByText("Alle tjenester i drift")).toHaveCount(0);
     await expect(page.getByText("Nede", { exact:true })).toBeVisible();
     await expect(page.getByText("97,92 %", { exact:true })).toBeVisible();
     await page.screenshot({path:testInfo.outputPath("overblik.png"), fullPage:true});
@@ -103,6 +160,7 @@ for (const width of [360,390,768,1440]) {
     } else {
       await page.getByRole("button", { name:"Klap menuen sammen" }).click();
       await expect(page.getByRole("button", { name:"Fold menuen ud" })).toBeVisible();
+      await expectMascot(page.locator(".ud-logo .ud-daddy"));
     }
     await page.getByRole("link", { name:"Monitorer", exact:true }).click();
     await expect(page.getByRole("button", { name:"Ny monitor" })).toBeVisible();

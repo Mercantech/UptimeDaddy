@@ -138,7 +138,7 @@ export default function Team() {
   }
 
   if (token) return <section className="ud-panel ud-stack">
-    <h1>Invitation til et arbejdsområde</h1>
+    <div className="ud-mascot-note"><Daddy variant="coffee"/><h1>Invitation til et arbejdsområde</h1></div>
     <p>Du er logget ind som {user.name} ({user.email}). Ved accept bliver din konto medlem af teamet.</p>
     {error && <p role="alert" className="ud-error">{error}</p>}
     <div className="ud-actions">
@@ -150,7 +150,9 @@ export default function Team() {
   return <>
     <div className="ud-titleline"><h1>{workspace.name}</h1><small>Din rolle er {roles[workspace.role]?.toLowerCase()}</small></div>
     <div className="ud-stack">
-      {workspace.personal ? <p className="ud-note">Dette er dit personlige arbejdsområde. Opret et fælles område for at invitere andre.</p> : <Members/>}
+      {workspace.personal ? <div className="ud-mascot-note ud-note"><Daddy variant="coffee"/>
+        <p>Dette er dit personlige arbejdsområde. Opret et fælles område for at invitere andre.</p>
+      </div> : <Members/>}
       {canManage && <PendingTransfers/>}
       <section className="ud-panel ud-stack">
         <h2>Nyt arbejdsområde</h2>
@@ -168,3 +170,4 @@ export default function Team() {
     </div>
   </>;
 }
+import Daddy from "./Daddy";

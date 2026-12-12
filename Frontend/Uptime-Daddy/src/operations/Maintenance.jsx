@@ -1,3 +1,4 @@
+import Daddy from "../Daddy";
 import { useState } from "react";
 import { CalendarClock } from "lucide-react";
 import { useWorkspace } from "../workspace";
@@ -56,7 +57,7 @@ export default function Maintenance() {
     {data && <div className={canManage ? "op-columns" : "ops"}>
       <section className="op-box">
         <h2>Kalender</h2>
-        {!windows.length && <p className="op-empty"><CalendarClock/>Der er ingen vedligeholdelse i kalenderen.</p>}
+        {!windows.length && <p className="op-empty"><Daddy variant="coffee"/>Der er ingen vedligeholdelse i kalenderen.</p>}
         {windows.map(item => {
           const overdue = item.overrunAt && !item.restoredAt;
           const future = Date.parse(item.endsAt) > now && !item.cancelledAt;

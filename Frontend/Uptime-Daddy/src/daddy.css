@@ -1,0 +1,37 @@
+/* Frame the original artwork without stretching it or altering the source files. */
+.ud-daddy {
+  display: block;
+  position: relative;
+  overflow: clip;
+  flex: none;
+  user-select: none;
+  pointer-events: none;
+  aspect-ratio: .84;
+}
+.ud-daddy > img {
+  display: block;
+  position: absolute;
+  height: auto;
+  max-width: none;
+  width: 197.43%;
+  left: -52.3%;
+  top: -3.24%;
+}
+.ud-daddy-coffee { aspect-ratio: .82; }
+.ud-daddy-coffee > img { width: 225%; left: -60%; top: -5.3%; }
+.ud-daddy-peek { aspect-ratio: 1.12; }
+.ud-daddy-peek > img { width: 231%; left: -63.5%; top: -6.5%; }
+.ud-daddy-desk { aspect-ratio: 1.57; }
+.ud-daddy-desk > img { width: 100%; left: 0; top: -72%; }
+.ud-daddy-wordmark { aspect-ratio: 5.85; }
+.ud-daddy-wordmark > img { width: 122%; left: -11%; top: -83%; }
+.ud-mascot-note {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: clamp(12px, 2vw, 22px);
+  overflow-wrap: anywhere;
+}
+.ud-mascot-note > .ud-daddy { width: clamp(64px, 9vw, 92px); }
+.ud-mascot-note > div { min-width: 0; }
+.ud-mascot-note h2 + p { margin-top: 6px; }
