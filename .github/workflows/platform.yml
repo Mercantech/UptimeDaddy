@@ -4,6 +4,19 @@ permissions:
   contents: read
 
 jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: dotnet build Mcp/UptimeDaddy.Mcp.csproj -c Release
+      - run: node Mcp/tests/smoke.mjs
+
   web:
     runs-on: ubuntu-latest
     defaults:

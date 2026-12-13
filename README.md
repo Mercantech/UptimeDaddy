@@ -9,3 +9,5 @@ Se shoutouts og teknisk oversigt i web-appen under **Holdet** (`/developers`).
 Platformen samler web-, API- og infrastrukturovervågning, hændelser, vagtplaner og offentlige statussider i personlige og fælles arbejdsområder. Login sker via Mercantec Auth.
 
 Se [faseplan, lokal start, kontomigrering og drift](docs/uptimedaddy-2.md).
+
+Med [UptimeDaddy MCP](Mcp/README.md) kan du se monitorer og importere en portefølje fra Sites Overview, Dokploy eller en domæneliste. Du kan gennemgå, hvad der mangler, før du aktiverer nye tjek.
