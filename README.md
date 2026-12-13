@@ -1,6 +1,6 @@
 # UptimeDaddy
 
-UptimeDaddy er en uptime-monitoreringsplatform fra H5 Mercantec — bygget af Daniel (frontend & Go), Kevin (C# API), Kim (Ruby-worker) og Mathias (udvidelser & vedligehold).
+UptimeDaddy begyndte som et H5-projekt på Mercantec. [Daniel](https://github.com/Danielsteenberg-bot) skabte UptimeDaddy-figuren og stod for det visuelle design, frontenden og kontotjenesten i Go. [Kevin](https://github.com/KevinNielsen00) byggede API’et i C#, og [Kim](https://github.com/krixzy) stod for målingerne i Ruby og serveropsætningen. [Mathias](https://github.com/MAGS-GH) har siden videreudviklet og vedligeholdt platformen.
 
 Se shoutouts og teknisk oversigt i web-appen under **Holdet** (`/developers`).
 

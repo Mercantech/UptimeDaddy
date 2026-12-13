@@ -33,7 +33,10 @@ export default function CreditsBanner() {
         </h1>
         <p className="credits-letter">Daniel, Kevin og Kim gav mig liv under deres H5-forløb på Mercantec. Mathias har holdt mig kørende lige siden. Kaffen giver jeg.</p>
       </div>
-      <Daddy variant="desk"/>
+      <figure className="credits-mascot">
+        <Daddy variant="desk" alt="UptimeDaddy med krone og kaffe ved sit dashboard"/>
+        <figcaption>UptimeDaddy-figuren er skabt af <Link to="/developers/daniel">Daniel</Link></figcaption>
+      </figure>
     </header>
 
     <ul className="credits-team" aria-label="Holdet bag UptimeDaddy">

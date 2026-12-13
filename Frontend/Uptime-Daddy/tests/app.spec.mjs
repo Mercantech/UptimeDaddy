@@ -128,30 +128,33 @@ test("Maskotten hjælper i indstillinger og præsenterer holdet på mobil", asyn
   }
 });
 
-test("Holdet har fire profiler, tre GitHub-links og den oprindelige videohilsen", async ({ page }) => {
+test("Holdet har fire GitHub-links, Daniels designkredit og den oprindelige videohilsen", async ({ page }) => {
   await setup(page);
   await page.goto("/developers");
-  const people = [["Daniel","Danielsteenberg-bot"], ["Kevin","KevinNielsen00"], ["Kim","krixzy"], ["Mathias",null]];
+  const people = [["Daniel","Danielsteenberg-bot"], ["Kevin","KevinNielsen00"], ["Kim","krixzy"], ["Mathias","MAGS-GH"]];
   const team = page.getByRole("list", { name:"Holdet bag UptimeDaddy" });
   const video = page.getByRole("link", { name:"Skud ud til udviklerne" });
   await expect(video).toHaveAttribute("href", "https://youtu.be/Hbqz2iEZN10?t=248");
   await expect(video).toHaveAttribute("target", "_blank");
   await expect(team.getByRole("listitem")).toHaveCount(4);
-  await expect(team.getByRole("link", {name:/på GitHub/})).toHaveCount(3);
+  await expect(team.getByRole("link", {name:/på GitHub/})).toHaveCount(4);
+  const caption = page.locator(".credits-mascot figcaption");
+  await expect(caption).toHaveText("UptimeDaddy-figuren er skabt af Daniel");
+  await expect(caption.getByRole("link", { name:"Daniel" })).toHaveAttribute("href", "/developers/daniel");
+  await expect(team.getByText("Visuelt design og frontend")).toBeVisible();
   for (const [name, github] of people) {
     const slug = name.toLowerCase();
     const profile = team.getByRole("link", { name, exact:true });
     await expect(profile).toHaveAttribute("href", "/developers/" + slug);
-    if (github) {
-      const source = team.getByRole("link", { name:name + " på GitHub" });
-      await expect(source).toHaveAttribute("href", "https://github.com/" + github);
-      await source.click({ trial:true });
-    }
+    const source = page.getByRole("link", { name:name + " på GitHub" });
+    await expect(source).toHaveAttribute("href", "https://github.com/" + github);
+    await source.click({ trial:true });
     await profile.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level:1, name })).toBeFocused();
     await expect(page.locator(".developer-note")).toContainText("Tak");
-    await expect(page.getByRole("link", { name:/på GitHub/ })).toHaveCount(github ? 1 : 0);
+    await expect(source).toHaveAttribute("href", "https://github.com/" + github);
+    if (slug === "daniel") await expect(page.locator(".developer-profile")).toContainText("Daniel skabte UptimeDaddy-figuren");
     await page.getByRole("link", { name:"Tilbage til holdet" }).click();
     await expect(profile).toBeFocused();
   }

@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Slash-navne og shoutout matcher frontend footer (App.jsx: FRONTEND_CREDITS + YouTube-link).
 const (
 	slashReport   = "daddy-report"
 	slashHelp     = "daddy-help"
@@ -20,20 +19,15 @@ const (
 	devYouTubeURL = "https://youtu.be/Hbqz2iEZN10?t=248"
 )
 
-type footerCredit struct {
-	name string
-	url  string
+// Navne, links og videohilsen følger Frontend/Uptime-Daddy/src/util/credits.js.
+var developerCredits = []struct {
+	name, url, contribution string
+}{
+	{"Daniel", "https://github.com/Danielsteenberg-bot", "skabte det visuelle design og UptimeDaddy-figuren. Han byggede også brugerfladen i React og login i Go."},
+	{"Kevin", "https://github.com/KevinNielsen00", "byggede API’et i C# og sørgede for, at målingerne blev gemt."},
+	{"Kim", "https://github.com/krixzy", "byggede måletjenesten i Ruby på en Raspberry Pi og satte serveren op."},
+	{"Mathias", "https://github.com/MAGS-GH", "(migs / mags) videreudvikler og driver UptimeDaddy efter H5."},
 }
-
-// footerCredits skal holdes synkroniseret med Frontend/Uptime-Daddy/src/util/credits.js (FOOTER_CREDITS).
-var footerCredits = []footerCredit{
-	{"Daniel", "https://github.com/Danielsteenberg-bot"},
-	{"Kevin", "https://github.com/KevinNielsen00"},
-	{"Kim", "https://github.com/krixzy"},
-}
-
-// footerCreditsExtra: navne uden GitHub (fx Mathias) — vises i /daddy-skudud efter linkede navne.
-var footerCreditsExtra = []string{"Mathias (migs / mags)"}
 
 func onReadyRegisterSlashCommands(s *discordgo.Session, r *discordgo.Ready) {
 	log.Printf("discord: klar som %s", r.User.Username)
@@ -50,7 +44,7 @@ func onReadyRegisterSlashCommands(s *discordgo.Session, r *discordgo.Ready) {
 		},
 		{
 			Name:        slashSkudUd,
-			Description: "Shout-out: dev GitHub links + YouTube (same as app footer)",
+			Description: "Meet the developers behind UptimeDaddy and see what they built",
 		},
 	}
 
@@ -103,7 +97,7 @@ func handleSlashHelp(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	msg += "\n" +
 		"• `/daddy-report` — 24h summary to your integration default channel.\n" +
 		"• `/daddy-help` — this message.\n" +
-		"• `/daddy-skudud` — shout-out: dev names with GitHub links + YouTube (embeds suppressed), same as the web footer.\n\n" +
+		"• `/daddy-skudud` — meet the developers and see their contributions, GitHub profiles and video.\n\n" +
 		"Configure the integration via the UptimeDaddy API (guild and channel IDs). The bot needs **Send Messages** in the target channel."
 	_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -127,16 +121,12 @@ func handleSlashSkudUd(s *discordgo.Session, i *discordgo.InteractionCreate) {
 }
 
 func buildSkudUdMessage() string {
-	var nameLinks []string
-	for _, c := range footerCredits {
-		nameLinks = append(nameLinks, fmt.Sprintf("[%s](%s)", c.name, c.url))
-	}
-	for _, name := range footerCreditsExtra {
-		nameLinks = append(nameLinks, name)
-	}
-	// Samme som footer: anchor-teksten "Skud ud til udviklerne" peger på YouTube (ikke separat YT-label).
 	head := BrandLine("[Skud ud til udviklerne](" + devYouTubeURL + ")")
-	return head + "\n\n" + strings.Join(nameLinks, " · ")
+	var lines []string
+	for _, c := range developerCredits {
+		lines = append(lines, fmt.Sprintf("• [%s](%s) %s", c.name, c.url, c.contribution))
+	}
+	return head + "\n\n" + strings.Join(lines, "\n")
 }
 
 func handleSlashReport(s *discordgo.Session, i *discordgo.InteractionCreate, pool *pgxpool.Pool) {
