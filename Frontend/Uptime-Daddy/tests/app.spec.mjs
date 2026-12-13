@@ -128,6 +128,59 @@ test("Maskotten hjælper i indstillinger og præsenterer holdet på mobil", asyn
   }
 });
 
+test("Holdet har fire profiler, tre GitHub-links og den oprindelige videohilsen", async ({ page }) => {
+  await setup(page);
+  await page.goto("/developers");
+  const people = [["Daniel","Danielsteenberg-bot"], ["Kevin","KevinNielsen00"], ["Kim","krixzy"], ["Mathias",null]];
+  const team = page.getByRole("list", { name:"Holdet bag UptimeDaddy" });
+  const video = page.getByRole("link", { name:"Skud ud til udviklerne" });
+  await expect(video).toHaveAttribute("href", "https://youtu.be/Hbqz2iEZN10?t=248");
+  await expect(video).toHaveAttribute("target", "_blank");
+  await expect(team.getByRole("listitem")).toHaveCount(4);
+  await expect(team.getByRole("link", {name:/på GitHub/})).toHaveCount(3);
+  for (const [name, github] of people) {
+    const slug = name.toLowerCase();
+    const profile = team.getByRole("link", { name, exact:true });
+    await expect(profile).toHaveAttribute("href", "/developers/" + slug);
+    if (github) {
+      const source = team.getByRole("link", { name:name + " på GitHub" });
+      await expect(source).toHaveAttribute("href", "https://github.com/" + github);
+      await source.click({ trial:true });
+    }
+    await profile.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { level:1, name })).toBeFocused();
+    await expect(page.locator(".developer-note")).toContainText("Tak");
+    await expect(page.getByRole("link", { name:/på GitHub/ })).toHaveCount(github ? 1 : 0);
+    await page.getByRole("link", { name:"Tilbage til holdet" }).click();
+    await expect(profile).toBeFocused();
+  }
+});
+
+test("Udviklernes illustrationer og bidrag kan åbnes på en smal skærm", async ({page}) => {
+  await setup(page);
+  await page.setViewportSize({width:320, height:710});
+  await page.emulateMedia({ colorScheme:"dark", reducedMotion:"reduce" });
+  await page.goto("/developers");
+  const illustrations = page.locator(".credits-team .credits-art");
+  await expect(illustrations).toHaveCount(4);
+  await illustrations.first().evaluate(async el => {
+    const image = new Image();
+    image.src = getComputedStyle(el.firstElementChild).backgroundImage.split('"')[1];
+    await image.decode();
+  });
+  // The profile link covers its entire card, including the illustration on the left.
+  const card = page.getByRole("listitem").filter({has:page.getByRole("link", {name:"Mathias"})});
+  await card.click({position:{x:45, y:74}});
+  await expect(page.getByRole("heading", { name:"Videreudvikling efter H5" })).toBeVisible();
+  await page.getByText("Driftsoverblik", {exact:true}).click();
+  await expect(page.locator("details[open]")).toContainText("React");
+  await page.getByRole("link", {name:"Mød Daniel"}).click();
+  await expect(page.getByRole("heading", {level:1, name:"Daniel"})).toBeFocused();
+  await expect(page.locator("details[open]")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 test("Maskotten viser kun grønt lys med friske målinger og ingen alarmer", async ({ page }, testInfo) => {
   await setup(page);
   let rows = monitors.slice(1);

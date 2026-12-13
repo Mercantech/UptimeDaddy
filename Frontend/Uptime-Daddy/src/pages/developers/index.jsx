@@ -1,87 +1,33 @@
-import { Link } from "react-router-dom";
-import { Container, Header, Segment } from "semantic-ui-react";
+import { useLayoutEffect } from "react";
+import { useLocation } from "react-router-dom";
 import CreditsBanner from "../../components/CreditsBanner";
-import Daddy from "../../Daddy";
-import {
-	DEVELOPERS,
-	PLATFORM_PARTS,
-	PROJECT_VISION,
-	REPORT_HIGHLIGHTS,
-	REPORT_META,
-} from "../../util/credits";
+import { PLATFORM_PARTS, REPORT_HIGHLIGHTS, REPORT_META } from "../../util/credits";
+import PlatformParts from "./PlatformParts";
 import "./style.css";
 
 export default function DevelopersPage() {
-	return (
-		<>
-			<Container className="developers-page-container">
-				<header className="developers-intro">
-					<div>
-						<Header as="h1" className="developers-title">Holdet bag UptimeDaddy</Header>
-						<p className="developers-lead">{PROJECT_VISION}</p>
-						<p className="developers-report-meta">
-							{REPORT_META.school} · {REPORT_META.title} · afleveret {REPORT_META.delivered}
-						</p>
-					</div>
-					<Daddy variant="desk"/>
-				</header>
+  const { hash } = useLocation();
+  useLayoutEffect(() => {
+    const link = hash.startsWith("#profil-") && document.getElementById(hash.slice(1));
+    if (link) {
+      link.focus({ preventScroll:true });
+      link.closest("li").scrollIntoView({ block:"nearest" });
+    }
+  }, [hash]);
 
-				<CreditsBanner compact />
-
-				<Segment className="developers-panel developers-report-panel">
-					<Header as="h2" className="developers-panel__heading">
-						Fra projektrapporten
-					</Header>
-					<p className="developers-panel__text">{REPORT_META.originalAuthors.join(", ")} startede som H5-hold — platformen lever videre med udvidelser og vedligehold.</p>
-					<div className="developers-report-grid">
-						{REPORT_HIGHLIGHTS.map((item) => (
-							<div key={item.title} className="developers-report-card">
-								<h3 className="developers-report-card__title">{item.title}</h3>
-								<p className="developers-report-card__text">{item.text}</p>
-							</div>
-						))}
-					</div>
-				</Segment>
-
-				<Header as="h2" className="developers-panel__heading" style={{ marginTop: "2rem" }}>
-					Sådan hænger det sammen
-				</Header>
-				{PLATFORM_PARTS.map((part) => (
-					<Segment key={part.id} className="developers-panel">
-						<Header as="h3" className="developers-panel__heading">
-							{part.title}
-						</Header>
-						<span className="developers-panel__stack">{part.stack}</span>
-						<p className="developers-panel__text">{part.description}</p>
-						{part.reportNote ? (
-							<p className="developers-panel__report-note">{part.reportNote}</p>
-						) : null}
-					</Segment>
-				))}
-
-				<Header as="h2" className="developers-panel__heading" style={{ marginTop: "2rem" }}>
-					Holdet bag
-				</Header>
-				<div className="developers-grid">
-					{DEVELOPERS.map((dev) => (
-						<Link key={dev.slug} to={`/developers/${dev.slug}`} className="developer-card">
-							<span className="developer-card__name">{dev.name}</span>
-							{dev.aliases?.length ? (
-								<span className="developer-card__alias">aka {dev.aliases.join(" · ")}</span>
-							) : null}
-							<span className="developer-card__tagline">{dev.tagline}</span>
-							<div className="developer-card__roles">
-								{dev.roles.map((role) => (
-									<span key={role} className="developer-card__role">
-										{role}
-									</span>
-								))}
-							</div>
-							<span className="developer-card__more">Læs shoutout →</span>
-						</Link>
-					))}
-				</div>
-			</Container>
-		</>
-	);
+  return <div className="developers-page">
+    <CreditsBanner/>
+    <section className="developers-origin">
+      <h2>Fra projektrapporten</h2>
+      <p>Det begyndte som et projekt på {REPORT_META.school}. Målet var at vise, om en hjemmeside svarede, og hvor lang tid besøget tog.</p>
+      <p>{new Intl.ListFormat("da").format(REPORT_META.originalAuthors)} afleverede <cite>{REPORT_META.title}</cite> den {REPORT_META.delivered}.</p>
+      <div className="developers-highlights">
+        {REPORT_HIGHLIGHTS.map(item => <section key={item.title}>
+          <h3>{item.title}</h3>
+          <p>{item.text}</p>
+        </section>)}
+      </div>
+    </section>
+    <PlatformParts parts={PLATFORM_PARTS}/>
+  </div>;
 }

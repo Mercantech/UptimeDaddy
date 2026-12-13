@@ -1,85 +1,50 @@
+import { useLayoutEffect, useRef } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { Container, Header, Segment, Icon } from "semantic-ui-react";
-import GitHubMark from "../../components/GitHubMark";
-import { getDeveloperBySlug, PLATFORM_PARTS } from "../../util/credits";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ContributionArt, ProfileSource } from "../../components/CreditsBanner";
+import Daddy from "../../Daddy";
+import { DEVELOPERS, getDeveloperBySlug, PLATFORM_PARTS } from "../../util/credits";
+import PlatformParts from "./PlatformParts";
 import "./style.css";
 
 export default function DeveloperDetailPage() {
-	const { slug } = useParams();
-	const developer = getDeveloperBySlug(slug);
+  const { slug } = useParams();
+  const person = getDeveloperBySlug(slug);
+  const title = useRef(null);
+  useLayoutEffect(() => {
+    if (!person) return;
+    window.scrollTo({ top:0, behavior:"instant" });
+    title.current?.focus({ preventScroll:true });
+  }, [person]);
 
-	if (!developer) {
-		return <Navigate to="/developers" replace />;
-	}
+  if (!person) return <Navigate to="/developers" replace/>;
+  const next = DEVELOPERS[(DEVELOPERS.indexOf(person) + 1) % DEVELOPERS.length];
+  const parts = PLATFORM_PARTS.filter(part => person.partIds.includes(part.id));
 
-	const parts = PLATFORM_PARTS.filter((p) => developer.partIds.includes(p.id));
-
-	return (
-		<>
-			<Container className="developers-page-container">
-				<Link to="/developers" className="developer-detail-back">
-					<Icon name="arrow left" />
-					Tilbage til holdet
-				</Link>
-
-				<Header as="h1" className="developers-title developer-detail-header">
-					{developer.name}
-					{developer.aliases?.length ? (
-						<Header.Subheader>aka {developer.aliases.join(" · ")}</Header.Subheader>
-					) : null}
-				</Header>
-
-				<Segment className="developer-shoutout">
-					<div className="developer-shoutout__label">Skud ud</div>
-					<p className="developer-shoutout__text">{developer.shoutout}</p>
-					{developer.github ? (
-						<a
-							href={developer.github}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="developer-detail-github"
-						>
-							<GitHubMark />
-							GitHub-profil
-						</a>
-					) : null}
-				</Segment>
-
-				{developer.reportContribution?.length ? (
-					<Segment className="developers-panel developers-report-panel">
-						<div className="developer-shoutout__label">Fra projektrapporten</div>
-						<ul className="developers-report-list">
-							{developer.reportContribution.map((note) => (
-								<li key={note}>{note}</li>
-							))}
-						</ul>
-					</Segment>
-				) : null}
-
-				<div className="developer-card__roles" style={{ marginBottom: "1.25rem" }}>
-					{developer.roles.map((role) => (
-						<span key={role} className="developer-card__role">
-							{role}
-						</span>
-					))}
-				</div>
-
-				<Header as="h2" className="developers-panel__heading">
-					{developer.name}s bidrag til platformen
-				</Header>
-				{parts.map((part) => (
-					<Segment key={part.id} className="developers-panel">
-						<Header as="h3" className="developers-panel__heading">
-							{part.title}
-						</Header>
-						<span className="developers-panel__stack">{part.stack}</span>
-						<p className="developers-panel__text">{part.description}</p>
-						{part.reportNote ? (
-							<p className="developers-panel__report-note">{part.reportNote}</p>
-						) : null}
-					</Segment>
-				))}
-			</Container>
-		</>
-	);
+  return <article className="developers-page" key={slug}>
+    <nav className="developer-navigation" aria-label="Udviklerprofiler">
+      <Link to={"/developers#profil-" + slug}><ArrowLeft aria-hidden="true"/>Tilbage til holdet</Link>
+      <Link to={"/developers/" + next.slug}>Mød {next.name}<ArrowRight aria-hidden="true"/></Link>
+    </nav>
+    <header className="developer-profile">
+      <ContributionArt person={person}/>
+      <div>
+        <h1 ref={title} tabIndex={-1}>{person.name}</h1>
+        {person.aliases && <p className="developer-alias">Også kendt som {new Intl.ListFormat("da").format(person.aliases)}</p>}
+        <p className="credits-role">{person.tagline}</p>
+        <p>{person.shoutout}</p>
+        <ProfileSource person={person}/>
+      </div>
+    </header>
+    <div className="developer-note">
+      <Daddy variant="coffee"/>
+      <blockquote>{person.thanks}<cite>UptimeDaddy</cite></blockquote>
+    </div>
+    <section className="developer-work">
+      <h2>{person.contributionTitle ?? "Arbejdet på H5"}</h2>
+      <p className="credits-role">{person.roles.join(" · ")}</p>
+      <ul>{person.contributions.map(note => <li key={note}>{note}</li>)}</ul>
+    </section>
+    <PlatformParts parts={parts}/>
+  </article>;
 }
