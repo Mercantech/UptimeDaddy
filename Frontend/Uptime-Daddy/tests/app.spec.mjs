@@ -184,6 +184,74 @@ test("Udviklernes illustrationer og bidrag kan åbnes på en smal skærm", async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+test("H5-historien kan bladres begge veje og beholder sit kapitel under et tjek", async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({width:360,height:800});
+  await page.goto("/developers");
+  const story = page.getByRole("region", {name:"Historien om UptimeDaddy"});
+  const prev = story.getByRole("button", {name:"Forrige kapitel"});
+  const next = story.getByRole("button", {name:"Næste kapitel"});
+  await expect(story).toContainText("16. april 2026");
+  await prev.click();
+  await expect(story).toContainText("Mathias");
+  await next.click();
+  await next.press("Enter");
+  await expect(story).toContainText("100 brugere, ét tjek");
+  await expect(story).toContainText("side 42");
+
+  const demo = page.getByRole("region", {name:"Følg et tjek"});
+  await demo.getByRole("button",{name:"Måling"}).click();
+  await expect(demo).toContainText("I alt 148 ms");
+  await demo.getByRole("button",{name:/Nedbrud/}).click();
+  await expect(demo).toContainText("I alt 275 ms");
+  await demo.getByRole("button",{name:"Status"}).click();
+  await expect(demo).toContainText("Discord-alarm");
+  await demo.getByRole("button",{name:/I drift/}).click();
+  await expect(demo).toContainText("Ingen alarm");
+  await expect(story).toContainText("side 42");
+  expect(state.calls.filter(call => call.body != null)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test("Et eksempel kan afspilles og sættes på pause uden at sende et tjek", async ({ page }) => {
+  await setup(page);
+  await page.clock.install();
+  await page.goto("/developers");
+  const demo = page.getByRole("region", {name:"Følg et tjek"});
+  const current = demo.locator('[aria-current="step"]');
+  await demo.getByRole("button",{name:"Afspil tjek"}).click();
+  await page.clock.fastForward(5200);
+  await expect(current).toHaveText("API");
+  await demo.getByRole("button",{name:"Pause"}).click();
+  await page.clock.fastForward(7000);
+  await expect(current).toHaveText("API");
+  await demo.getByRole("button",{name:"Fortsæt"}).click();
+  for (const label of ["Måling", "Historik", "Status"]) {
+    await page.clock.fastForward(5200);
+    await expect(current).toHaveText(label);
+  }
+  await demo.getByRole("button",{name:"Afspil igen"}).click();
+  await expect(current).toHaveText("Monitor");
+  await demo.getByRole("button",{name:"Historik"}).click();
+  await expect(demo.getByRole("button",{name:"Fortsæt"})).toBeVisible();
+});
+
+test("Udviklerprofilerne viser H5 og nutid og linker til alle de andre", async ({ page }) => {
+  await setup(page);
+  await page.goto("/developers/kevin");
+  await expect(page.getByRole("heading",{name:"Fra API til database"})).toBeVisible();
+  const part = page.locator("details").first();
+  await part.locator("summary").click();
+  await expect(part.getByText("På platformen i dag")).toBeVisible();
+  await expect(part.getByText("I H5-projektet")).toBeVisible();
+  const others = page.getByRole("navigation", {name:"Mød resten af holdet"});
+  await expect(others.getByRole("link")).toHaveCount(3);
+  await others.getByRole("link",{name:/Daniel/}).click();
+  await expect(page.getByRole("heading",{name:"Daniel",level:1})).toBeFocused();
+  await expect(page.getByRole("heading",{name:"Figuren og det visuelle udtryk"})).toBeVisible();
+  await expect(page.locator("details[open]")).toHaveCount(0);
+});
+
 test("Maskotten viser kun grønt lys med friske målinger og ingen alarmer", async ({ page }, testInfo) => {
   await setup(page);
   let rows = monitors.slice(1);

@@ -9,25 +9,6 @@ export const REPORT_META = {
   originalAuthors: ["Daniel Steenberg", "Kevin Nielsen", "Kim Mortensen"],
 };
 
-export const REPORT_HIGHLIGHTS = [
-  {
-    title: "Flere sprog, én måling",
-    text: "Holdet brugte React til brugerfladen, Go til konti, C# til API’et og Ruby til målingerne. Hver del kunne køre for sig.",
-  },
-  {
-    title: "Beskeder på tværs",
-    text: "Mosquitto fordelte forespørgsler og svar via MQTT. Det gjorde det muligt at tilføje flere enheder til at udføre målinger.",
-  },
-  {
-    title: "Det første login",
-    text: "Go-tjenesten beskyttede adgangskoder med bcrypt. Den fornyede brugerens adgang, så overblikket kunne stå åbent hele dagen.",
-  },
-  {
-    title: "Hvor gik tiden hen?",
-    text: "Holdet målte DNS-opslag, forbindelse, TLS, tid til første byte og samlet svartid. Så kunne man se, hvor et langsomt svar opstod.",
-  },
-];
-
 export const PLATFORM_PARTS = [
   {
     id: "frontend",
@@ -48,20 +29,20 @@ export const PLATFORM_PARTS = [
     title: "Konti og Discord",
     stack: "Go",
     description: "I dag logger du ind med Mercantec Auth. Discord-botten kan dele status direkte på teamets server.",
-    reportNote: "Daniel byggede den oprindelige kontotjeneste med GORM, PostgreSQL og bcrypt. Den håndterede oprettelse, login og fornyelse af adgangen.",
+    reportNote: "Daniel byggede den første kontotjeneste med Go, GORM, PostgreSQL og bcrypt. Den fornyede adgangen, så brugerne kunne lade driftsoverblikket stå åbent hele dagen.",
   },
   {
     id: "worker",
     title: "Automatiske tjek",
     stack: "Ruby · Docker",
     description: "En Ruby-tjeneste henter listen over aktive tjek og sender blandt andet statuskoder og svartider tilbage via MQTT.",
-    reportNote: "Kims første udgave kørte på en Raspberry Pi. Den brugte Faraday til API-kald og curl til at måle de enkelte trin i et HTTP-kald.",
+    reportNote: "Kims første udgave kørte på en Raspberry Pi. Den brugte Faraday til API-kald og curl til at måle DNS-opslag, forbindelse, TLS, tid til første byte og samlet svartid.",
   },
   {
     id: "infra",
     title: "Server og netværk",
     stack: "Docker · Mosquitto · PostgreSQL · Ubuntu",
-    description: "Mosquitto fordeler beskeder mellem tjenesterne, og PostgreSQL gemmer målingerne.",
+    description: "Mosquitto fordeler beskeder mellem tjenesterne, og PostgreSQL gemmer målingerne. Tjenesterne kan køre hver for sig i Docker.",
     reportNote: "Kim satte Ubuntu-serveren op med PostgreSQL og pgAdmin i Docker. En SSH-tunnel holdt forbindelsen til Raspberry Pi’en åben.",
   },
 ];
@@ -77,9 +58,9 @@ export const DEVELOPERS = [
     thanks: "Tak, fordi du gav mig min krone, mit overskæg og min trofaste kaffekop.",
     shoutout: "Daniel skabte UptimeDaddy-figuren og stod for platformens visuelle design. Han byggede også størstedelen af det første dashboard og den oprindelige kontotjeneste i Go.",
     contributions: [
-      "Gav hver monitor sin egen række og gjorde det muligt at teste en adresse, før den kom på listen.",
-      "Delte brugerfladen op i genbrugelige React-komponenter med Semantic UI og tegnede graferne med Recharts.",
-      "Byggede login og fornyelse af sessioner i Go med GORM, bcrypt og JWT.",
+      { title: "Figuren og det visuelle udtryk", text: "Daniel skabte den grønne maskot med krone, overskæg og kaffe og gav UptimeDaddy sit genkendelige udtryk." },
+      { title: "Fra målinger til grafer", text: "Han byggede genbrugelige React-komponenter med Semantic UI, gav hver monitor sin egen række og tegnede graferne med Recharts." },
+      { title: "Det første login", text: "Daniel byggede login og fornyelse af sessioner i Go med GORM, bcrypt og JWT." },
     ],
   },
   {
@@ -92,8 +73,8 @@ export const DEVELOPERS = [
     thanks: "Tak for at give hver måling en plads i historikken, så vi kan spore en fejl tilbage.",
     shoutout: "Kevin byggede API’et, der følger en måling hele vejen fra forespørgsel til historik. Når du åbner en monitor og ser gårsdagens svartider, er det hans arbejde med C# og PostgreSQL, du møder.",
     contributions: [
-      "Byggede API’et i ASP.NET Core med adgangskontrol, EF Core og løbende kontrol af forbindelserne til databasen og MQTT.",
-      "Forbandt prøvetjek og målinger via PingPreviewService og MqttService. Kevin og Kim delte arbejdet med Mosquitto.",
+      { title: "Fra API til database", text: "Kevin byggede API’et i ASP.NET Core med adgangskontrol og EF Core. Han sørgede for løbende kontrol af forbindelserne til databasen og MQTT." },
+      { title: "Et prøvetjek på ti sekunder", text: "Med PingPreviewService og MqttService kunne brugerne teste en adresse, før de gemte den. Kevin og Kim delte arbejdet med Mosquitto." },
     ],
   },
   {
@@ -106,8 +87,8 @@ export const DEVELOPERS = [
     thanks: "Tak for at få en lille Raspberry Pi til at holde øje med vores tjenester døgnet rundt.",
     shoutout: "Kim fik en Raspberry Pi til at besøge hjemmesider og måle, hvor lang tid hvert trin tog. Han satte også serveren op og sørgede for, at resultaterne nåede tilbage til API’et.",
     contributions: [
-      "Byggede HTTP-tjenesten i Ruby med parallelle tjek og samlede gentagne forespørgsler til den samme adresse.",
-      "Satte Ubuntu, Docker og en automatisk SSH-tunnel op. Kim og Kevin delte arbejdet med Mosquitto.",
+      { title: "Ét besøg pr. adresse", text: "Kim byggede HTTP-tjenesten i Ruby. Den kunne udføre flere tjek samtidig og samle gentagne forespørgsler til den samme adresse." },
+      { title: "Forbindelsen til serveren", text: "Han satte Ubuntu, Docker og en automatisk SSH-tunnel op. Kim og Kevin delte arbejdet med Mosquitto." },
     ],
   },
   {
@@ -122,8 +103,8 @@ export const DEVELOPERS = [
     thanks: "Tak for at holde projektet i live efter H5 og få alarmerne helt ud på Discord.",
     shoutout: "Mathias overtog stafetten efter H5. Han byggede videre på de oprindelige målinger, så holdet kan følge en hændelse, få besked på Discord og dele status med dem, der er berørt.",
     contributions: [
-      "Udbyggede platformen med Discord-bot, hændelseslog og værktøjer til at sammensætte offentlige statussider.",
-      "Satte nye versioner i drift med Docker og vedligeholder tjenesterne på tværs af platformen.",
+      { title: "Fra alarm til fælles overblik", text: "Mathias udbyggede platformen med en Discord-bot, en hændelseslog og værktøjer til at sammensætte offentlige statussider." },
+      { title: "Nye versioner i drift", text: "Han sætter nye versioner i drift med Docker og vedligeholder tjenesterne på tværs af platformen." },
     ],
   },
 ];

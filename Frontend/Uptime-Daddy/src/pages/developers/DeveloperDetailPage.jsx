@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Heart } from "lucide-react";
 import { ContributionArt, ProfileSource } from "../../components/CreditsBanner";
 import Daddy from "../../Daddy";
 import { DEVELOPERS, getDeveloperBySlug, PLATFORM_PARTS } from "../../util/credits";
 import PlatformParts from "./PlatformParts";
 import "./style.css";
+import "./profile.css";
 
 export default function DeveloperDetailPage() {
   const { slug } = useParams();
@@ -28,23 +29,46 @@ export default function DeveloperDetailPage() {
     </nav>
     <header className="developer-profile">
       <ContributionArt person={person}/>
-      <div>
-        <h1 ref={title} tabIndex={-1}>{person.name}</h1>
-        {person.aliases && <p className="developer-alias">Også kendt som {new Intl.ListFormat("da").format(person.aliases)}</p>}
-        <p className="credits-role">{person.tagline}</p>
+      <div className="developer-bio">
+        <p className="dev-kicker">{person.tagline}</p>
+        <div className="developer-name">
+          <h1 ref={title} tabIndex={-1}>{person.name}</h1>
+          {person.aliases && <small>Også kendt som {new Intl.ListFormat("da").format(person.aliases)}</small>}
+        </div>
         <p>{person.shoutout}</p>
-        <ProfileSource person={person}/>
+        <div className="developer-tools">
+          <ProfileSource person={person}/>
+          <ul>{person.roles.map(role => <li key={role}>{role}</li>)}</ul>
+        </div>
       </div>
     </header>
-    <div className="developer-note">
-      <Daddy variant="coffee"/>
-      <blockquote>{person.thanks}<cite>UptimeDaddy</cite></blockquote>
+
+    <div className="developer-story dev-section">
+      <section className="developer-work">
+        <div className="dev-heading"><h2>{person.contributionTitle ?? "Arbejdet på H5"}</h2></div>
+        <ul>{person.contributions.map(note => <li key={note.title}>
+          <h3>{note.title}</h3>
+          <p>{note.text}</p>
+        </li>)}</ul>
+      </section>
+      <aside className="developer-note">
+        <Daddy variant="king"/>
+        <blockquote>{person.thanks}
+          <cite><Heart aria-hidden="true"/>UptimeDaddy</cite>
+        </blockquote>
+      </aside>
     </div>
-    <section className="developer-work">
-      <h2>{person.contributionTitle ?? "Arbejdet på H5"}</h2>
-      <p className="credits-role">{person.roles.join(" · ")}</p>
-      <ul>{person.contributions.map(note => <li key={note}>{note}</li>)}</ul>
-    </section>
     <PlatformParts parts={parts}/>
+    <nav className="dev-section" aria-label="Mød resten af holdet">
+      <div className="dev-heading"><h2>Mød resten af holdet</h2></div>
+      <div className="developer-others">
+        {DEVELOPERS.filter(other => other !== person).map(other =>
+          <Link key={other.slug} to={"/developers/" + other.slug}>
+            <ContributionArt person={other}/>
+            <div><strong>{other.name}</strong><small>{other.tagline}</small></div>
+            <ArrowRight aria-hidden="true"/>
+          </Link>)}
+      </div>
+    </nav>
   </article>;
 }

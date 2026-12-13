@@ -1,0 +1,47 @@
+.story-pager {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 600;
+  color: var(--quiet);
+  font-size: 14px;
+}
+.story-pager button {
+  padding: 0;
+  width: max(38px, var(--touch));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--strong);
+}
+.story-spread { display: grid; grid-template-columns: 49% minmax(0, 1fr); align-items: center; gap: clamp(24px, 4cqi, 54px); }
+/* Three consecutive 2:1 panels, top to bottom. Trim the shared edges to avoid subpixel bleed. */
+.story-scene {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--pale);
+  width: 100%;
+  aspect-ratio: 1.98;
+}
+.story-scene::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  background: url(../../assets/story.webp) 50% 0 / 100% 300% no-repeat;
+}
+.story-scene[data-scene="1"]::before { background-position: 50% 50%; }
+.story-scene[data-scene="2"]::before { background-position: 50% 100%; }
+.story-copy h3 { font-size: clamp(21px, 2.45cqi, 30px); letter-spacing: -.035em; margin: 10px 0; text-wrap: balance; }
+.story-copy p { margin: 0; line-height: 1.62; max-width: 57ch; text-wrap: pretty; }
+.story-copy small { display: flex; align-items: center; gap: 7px; margin-top: 16px; }
+.story-copy small svg.lucide { width: 16px; }
+@container (max-width: 765px) {
+  .story-spread { grid-template-columns: minmax(0, 1fr); gap: 17px; }
+  .story-copy small { margin-top: 10px; }
+  .story-copy p { max-width: none; }
+}
+@container (max-width: 510px) {
+  .project-story .dev-heading { flex-wrap: nowrap; gap: 7px; }
+  .project-story h2 { text-wrap: balance; }
+  .story-pager { gap: 6px; flex: none; font-size: 13px; }
+}

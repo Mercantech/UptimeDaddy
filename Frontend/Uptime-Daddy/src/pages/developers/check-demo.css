@@ -1,0 +1,127 @@
+.demo-switch { display: flex; padding: 4px; background: var(--pale); border-radius: 12px; }
+.demo-switch button { background: transparent; padding: 6px 12px; color: var(--quiet); border: 0; gap: 8px; }
+.demo-switch span { font: 600 12px var(--mono); color: var(--strong); }
+.demo-switch button:last-child span { color: var(--red); }
+.demo-switch button[aria-pressed=true] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 1px 5px rgb(3 35 27 / 15%);
+}
+.demo-frame {
+  background: var(--pale);
+  border-radius: 20px;
+  padding: clamp(20px, 3.8cqi, 45px);
+}
+.demo-track {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0 0 clamp(20px, 3.3cqi, 40px);
+  --node-size: clamp(40px, 5.3cqi, 62px);
+}
+.demo-track li { position: relative; }
+.demo-track li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  height: 2px;
+  background: color-mix(in srgb, var(--strong) 18%, var(--pale));
+  width: calc(100% - var(--node-size) - 16px);
+  top: calc(var(--node-size) / 2);
+  left: calc(50% + var(--node-size) / 2 + 8px);
+  pointer-events: none;
+}
+.demo-track li[data-past=true]::after { background: var(--strong); }
+@media (prefers-reduced-motion: no-preference) {
+  .demo-track[data-playing=true] li:has([aria-current])::after {
+    background-image: linear-gradient(var(--strong), var(--strong));
+    background-repeat: no-repeat;
+    animation: demo-progress 5s linear;
+  }
+}
+@keyframes demo-progress { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
+.demo-track button, .demo-track button:not(:disabled):hover {
+  display: flex;
+  flex-direction: column;
+  background: none;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  gap: 10px;
+  color: var(--quiet);
+}
+.demo-track button span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: var(--node-size);
+  background: var(--bg);
+  border-radius: 50%;
+  color: var(--quiet);
+  border: 1px solid var(--stroke);
+  transition: background-color .18s, box-shadow .18s, color .18s;
+}
+.demo-track svg.lucide { width: 46%; height: 46%; }
+.demo-track button:is([aria-current], :not(:disabled):hover) { color: var(--strong); }
+.demo-track button:is(:hover, :focus-visible) span, .demo-track li[data-past=true] span { border-color: var(--strong); color: var(--strong); }
+.demo-track button[aria-current] span {
+  border-color: var(--strong);
+  background: var(--strong);
+  color: var(--bg);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--strong) 13%, transparent);
+}
+.demo-stage { display: grid; grid-template-columns: 1fr 44%; align-items: center; gap: clamp(24px, 5cqi, 65px); }
+.demo-narration h3 { margin: 10px 0; letter-spacing: -.03em; font-size: clamp(21px, 2.45cqi, 30px); }
+.demo-narration p { margin: 0; text-wrap: pretty; line-height: 1.6; }
+.demo-controls { display: flex; gap: 14px; align-items: center; margin-top: 21px; }
+.demo-controls button { min-width: 128px; height: 42px; }
+.demo-controls small { line-height: 1.4; }
+.demo-sample {
+  --signal: #94efbc;
+  background: #0a362e;
+  color: #effff7;
+  border-radius: 15px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 238px;
+  padding: 16px clamp(15px, 2.5cqi, 28px);
+  font-size: 14px;
+}
+.demo-sample[data-failure=true] { --signal: #ffb09f; }
+.demo-address, .demo-fields div, .demo-receipt li { display: flex; align-items: center; gap: 8px; }
+.demo-address { padding-bottom: 12px; border-bottom: 1px solid #376258; font-weight: 650; }
+.demo-address span { margin-left: auto; font: 600 13px var(--mono); color: var(--signal); }
+.demo-fields, .demo-receipt, .demo-timing { padding: 10px 0 0; margin: 0; display: grid; align-content: space-evenly; gap: 5px; }
+.demo-fields dt, .demo-address svg, .demo-receipt svg { color: #a4eac5; }
+.demo-fields dd { margin-left: auto; font: 600 15px var(--mono); }
+.demo-timing { font-size: 13px; }
+.demo-timing div { display: grid; grid-template-columns: 6.4em 1fr 4em; gap: 5px; align-items: center; }
+.demo-timing i { display: block; min-width: 3px; height: 8px; border-radius: 5px; background: #9ce8bf; }
+.demo-timing div:nth-child(4) i { background: var(--signal); }
+.demo-timing b { font: 13px var(--mono); text-align: right; }
+.demo-timing strong { color: #d3ecdf; text-align: right; }
+.demo-history, .demo-outcome { display: grid; align-content: center; gap: 7px; }
+.demo-history strong, .demo-outcome strong { font-size: 20px; }
+.demo-history div { display: flex; gap: 3px; margin: 6px 0; }
+.demo-history i { flex: 1; background: #94efbc; border-radius: 4px; height: 35px; }
+.demo-history i:last-child { background: var(--signal); }
+.demo-outcome { justify-items: center; }
+.demo-outcome svg.lucide { color: var(--signal); width: 40px; height: 40px; }
+@container (max-width: 700px) {
+  .demo-stage { grid-template-columns: minmax(0, 1fr); gap: 17px; }
+  .demo-narration { min-height: 154px; }
+  .demo-sample { min-height: 226px; }
+  .demo-controls { align-items: flex-start; }
+}
+@container (max-width: 510px) {
+  .demo-frame { padding: 20px 14px 15px; }
+  .demo-switch { width: 100%; }
+  .demo-switch button { flex: 1; }
+  .demo-track { --node-size: 36px; margin-inline: -8px; }
+  .demo-track button { font-size: 12px; gap: 8px; }
+  .demo-track li:not(:last-child)::after { width: calc(100% - 44px); left: calc(50% + 22px); }
+  .demo-controls { flex-direction: column; gap: 10px; align-items: center; text-align: center; }
+  .demo-controls button { width: 100%; }
+  .demo-narration { min-height: 180px; font-size: 14px; }
+  .demo-sample { min-height: 230px; }
+}
