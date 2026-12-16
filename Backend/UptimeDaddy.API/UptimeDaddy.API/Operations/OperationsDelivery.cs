@@ -189,7 +189,7 @@ public sealed class OperationsDelivery(AppDbContext db, IConfiguration config, I
             if (job.IncidentId == null) url = "/on-call";
             var absolute = (config["Site:PublicBaseUrl"] ?? "").TrimEnd('/') + url;
             var message = job.Message.Length == 0 ? "Nedbrud · afventer ansvar" : job.Message;
-            if (current != null && job.Channel != "subscribers")
+            if (current != null && job.Channel is not ("subscribers" or "email"))
             {
                 var remaining = current.Impacts.Where(p => p.RecoveredAt == null).Select(p => p.Label).Distinct().ToList();
                 var affected = remaining.Count == 0 ? current.Title : string.Join(", ", remaining.Take(5)) +
@@ -248,12 +248,9 @@ public sealed class OperationsDelivery(AppDbContext db, IConfiguration config, I
                         recipient = await db.AccountLinks.AsNoTracking().Where(a => a.ActorId == userId)
                             .Select(a => a.Email).SingleAsync(token);
                     if (string.IsNullOrWhiteSpace(recipient)) throw new InvalidOperationException();
-                    await mail.SendAsync(new EmailMessage
-                    {
-                        ToAddress = recipient,
-                        Subject = "UptimeDaddy · " + (job.IncidentId.HasValue ? "Hændelse #" + job.IncidentId : "Driftsbesked"),
-                        HtmlBody = $"<p>{WebUtility.HtmlEncode(message)}</p><p><a href=\"{WebUtility.HtmlEncode(absolute)}\">Åbn i UptimeDaddy</a></p>"
-                    }, token);
+                    var email = await OperationsEmail.CreateAsync(db, job, current, DutyPlan.Read(settings),
+                        recipient, config["Site:PublicBaseUrl"], DateTime.UtcNow, token);
+                    await mail.SendAsync(email, token);
                 }
                 else if (job.Channel == "push")
                 {

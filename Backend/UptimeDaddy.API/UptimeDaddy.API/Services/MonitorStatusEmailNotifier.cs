@@ -61,8 +61,7 @@ public class MonitorStatusEmailNotifier
             var html = await _templates.RenderLayoutAsync(
                 content,
                 preheader: "Testmail fra UptimeDaddy — SMTP virker.",
-                dashboardUrl,
-                cancellationToken);
+                cancellationToken: cancellationToken);
 
             await _emailService.SendAsync(new EmailMessage
             {
@@ -108,31 +107,31 @@ public class MonitorStatusEmailNotifier
         if (preference != null && !preference.Enabled)
             return false;
 
-        var displayUrl = MonitorUrlParser.DisplayUrl(path.Monitor.BaseUrl, path.Path);
+        var displayUrl = MonitorUrlParser.DisplayUrl(path.Monitor.BaseUrl, path.Path.Split('?', '#')[0]);
         var subject = isUp
             ? $"UptimeDaddy: {displayUrl} er oppe igen"
             : $"UptimeDaddy: {displayUrl} er nede";
 
         var statusLine = isUp
-            ? "Status skiftede fra <strong style=\"color:#f87171;\">ned</strong> til <strong style=\"color:#6ee7b7;\">oppe</strong>."
-            : "Status skiftede fra <strong style=\"color:#6ee7b7;\">oppe</strong> til <strong style=\"color:#f87171;\">ned</strong>.";
+            ? "Status skiftede fra <strong style=\"color:#a82b21;\">ned</strong> til <strong style=\"color:#006349;\">oppe</strong>."
+            : "Status skiftede fra <strong style=\"color:#006349;\">oppe</strong> til <strong style=\"color:#a82b21;\">ned</strong>.";
 
         var downtimeBlock = isUp && downtimeDurationMs.HasValue
             ? $"""
               <tr>
-                <td style="background:#091413;border:1px solid #1e3d34;border-radius:8px;padding:12px 14px;">
-                  <p style="margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#6d9084;">Nedetid</p>
-                  <p style="margin:0;font-size:18px;font-weight:800;color:#fbbf24;">{WebUtility.HtmlEncode(FormatDuration(downtimeDurationMs.Value))}</p>
+                <td style="background:#eff6f2;border:1px solid #d6e5dd;border-radius:8px;padding:12px 14px;">
+                  <p style="margin:0 0 4px;font-size:14px;color:#47675c;">Nedetid</p>
+                  <p style="margin:0;font-size:18px;font-weight:800;color:#844600;">{WebUtility.HtmlEncode(FormatDuration(downtimeDurationMs.Value))}</p>
                 </td>
               </tr>
               """
             : string.Empty;
 
         var dashboardUrl = DashboardUrl();
-        var statusColor = isUp ? "#6ee7b7" : "#f87171";
+        var statusColor = isUp ? "#006349" : "#a82b21";
         var badgeBg = isUp ? "rgba(34,197,94,0.18)" : "rgba(248,113,113,0.18)";
-        var badgeBorder = isUp ? "#22c55e" : "#f87171";
-        var badgeFg = isUp ? "#6ee7b7" : "#fca5a5";
+        var badgeBorder = isUp ? "#22c55e" : "#a82b21";
+        var badgeFg = isUp ? "#006349" : "#a82b21";
 
         try
         {
@@ -157,8 +156,7 @@ public class MonitorStatusEmailNotifier
                 preheader: isUp
                     ? $"{displayUrl} er oppe igen"
                     : $"{displayUrl} er nede",
-                dashboardUrl,
-                cancellationToken);
+                cancellationToken: cancellationToken);
 
             await _emailService.SendAsync(new EmailMessage
             {

@@ -6,6 +6,9 @@ public sealed class EmailMessage
     public string? ToName { get; init; }
     public required string Subject { get; init; }
     public required string HtmlBody { get; init; }
+    public string? TextBody { get; init; }
+    public string? Preheader { get; init; }
+    public string? Subtitle { get; init; }
     public IReadOnlyList<EmailInlineImage>? InlineImages { get; init; }
 }
 

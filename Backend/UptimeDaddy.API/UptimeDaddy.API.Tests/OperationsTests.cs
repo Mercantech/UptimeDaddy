@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -78,6 +79,114 @@ public class OperationsTests
         await db.SaveChangesAsync();
         await new MonitorStatusAlertService().ProcessNewMeasurementsAsync(db, [measurement]);
         db.ChangeTracker.Clear();
+    }
+
+    private static async Task<EmailMessage> DeliverIncidentMail(AppDbContext db, long incidentId, string kind)
+    {
+        var config = new ConfigurationManager { ["Site:PublicBaseUrl"] = "https://uptime.example.invalid/" };
+        var messages = new System.Collections.Generic.List<EmailMessage>();
+        var mail = new Mock<IEmailService>(MockBehavior.Strict);
+        mail.SetupGet(x => x.IsConfigured).Returns(true);
+        mail.Setup(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<EmailMessage, CancellationToken>((message, _) => messages.Add(message))
+            .Returns(Task.CompletedTask);
+        var delivery = new OperationsDelivery(db, config, new EphemeralDataProtectionProvider(),
+            mail.Object, Mock.Of<ISubscriberNotifier>(), new PushIdentity(config, NullLogger<PushIdentity>.Instance));
+        var jobs = db.AlertDeliveries.Where(d => d.IncidentId == incidentId && d.Kind == kind);
+        var step = await jobs.Where(d => d.Channel == "step").OrderBy(d => d.Deadline).FirstAsync();
+        step.DueAt = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+        await delivery.DispatchAsync(step.Id, default);
+        var email = await jobs.SingleAsync(d => d.Channel == "email");
+        await delivery.DispatchAsync(email.Id, default);
+        Assert.Equal("sent", email.State);
+        return Assert.Single(messages);
+    }
+
+    [Fact]
+    public async Task AlarmMailIncludesTheFailedCheckAndWorkspaceLinkWithoutExposingPrivateData()
+    {
+        await using var db = await NewDb();
+        var path = await db.MonitorPaths.SingleAsync(p => p.Id == 1);
+        path.DisplayLabel = "LUP";
+        path.Path = "/login?token=private-query";
+        await db.SaveChangesAsync();
+        await Measure(db, 1, Start, false);
+        var issue = await db.Incidents.SingleAsync();
+        issue.Record("private-comment", 101);
+        var sample = await db.Measurements.SingleAsync();
+        sample.Observation = "private-observation";
+        sample.ErrorReason = "Forventede HTTP 200-299. Modtog HTTP 503.";
+        await db.SaveChangesAsync();
+
+        var message = await DeliverIncidentMail(db, issue.Id, "alarm");
+        Assert.Equal("101@example.invalid", message.ToAddress);
+        Assert.Contains("test1.example", message.Subject);
+        Assert.Contains($"#{issue.Id}", message.Subject);
+        Assert.Contains("HTTP 503", message.TextBody);
+        Assert.Contains("HTTP 200–299", message.TextBody);
+        Assert.Contains("/login", message.TextBody);
+        Assert.Contains("LUP", message.TextBody);
+
+        var env = new Mock<IWebHostEnvironment>();
+        env.SetupGet(e => e.WebRootPath).Returns(Path.GetFullPath(
+            Path.Combine(AppContext.BaseDirectory, "../../../../UptimeDaddy.API/wwwroot")));
+        var renderer = new EmailTemplateRenderer(env.Object);
+        using var mime = new MimeKit.MimeMessage { Body = await renderer.BuildBodyAsync(message) };
+        var link = $"https://uptime.example.invalid/incidents/{issue.Id}?workspace=10";
+        Assert.Contains($"href=\"{link}\"", mime.HtmlBody);
+        Assert.Contains("LUP", mime.HtmlBody);
+        Assert.Contains(link, mime.TextBody);
+        Assert.Contains("HTTP 503", mime.TextBody);
+        var logo = Assert.Single(mime.BodyParts.Where(p => p.ContentId == EmailTemplateRenderer.LogoContentId));
+        Assert.Equal("image/png", logo.ContentType.MimeType);
+        Assert.Contains($"cid:{logo.ContentId}", mime.HtmlBody);
+        foreach (var part in new[] { message.Subject, mime.TextBody, mime.HtmlBody })
+        {
+            Assert.DoesNotContain("private-query", part);
+            Assert.DoesNotContain("private-observation", part);
+            Assert.DoesNotContain("private-comment", part);
+        }
+    }
+
+    [Fact]
+    public async Task HandoverMailListsGroupedChecksAndCurrentOwnerWithoutRawErrorDetails()
+    {
+        await using var db = await NewDb();
+        await Measure(db, 1, Start, false);
+        await Measure(db, 2, Start.AddSeconds(15), false);
+        var issue = await db.Incidents.SingleAsync();
+        (await db.Measurements.SingleAsync(m => m.MonitorPathId == 2)).ErrorReason =
+            "Forventede HTTP 200-299. Modtog HTTP 503. private-details";
+        await db.SaveChangesAsync();
+        Assert.IsType<NoContentResult>(await Api(db).Update(issue.Id, new("claim", issue.Version), default));
+        Assert.IsType<NoContentResult>(await Api(db).Update(issue.Id, new("handover", issue.Version, TargetId: 102), default));
+
+        var message = await DeliverIncidentMail(db, issue.Id, "handover");
+        Assert.Equal("102@example.invalid", message.ToAddress);
+        Assert.Contains("QA 101", message.TextBody);
+        Assert.Contains("Berørte tjek (2)", message.TextBody);
+        Assert.Contains("test1.example/login", message.HtmlBody);
+        Assert.Contains("test2.example/login", message.HtmlBody);
+        Assert.DoesNotContain("private-details", message.TextBody);
+        Assert.DoesNotContain("private-details", message.HtmlBody);
+    }
+
+    [Fact]
+    public async Task DelayedRecoveryMailUsesTheRecoverySampleEvenAfterAnotherOutage()
+    {
+        await using var db = await NewDb();
+        await Measure(db, 1, Start, false);
+        await Measure(db, 1, Start.AddMinutes(2), true);
+        var first = await db.Incidents.SingleAsync();
+        await Measure(db, 1, Start.AddMinutes(3), false);
+        Assert.Equal(2, await db.Incidents.CountAsync());
+
+        var message = await DeliverIncidentMail(db, first.Id, "restored");
+        Assert.Contains($"#{first.Id}", message.Subject);
+        Assert.Contains("HTTP 200", message.TextBody);
+        Assert.Contains("Nedbruddet varede 2 min.", message.TextBody);
+        Assert.Contains($"/incidents/{first.Id}?workspace=10", message.HtmlBody);
     }
 
     [Fact]

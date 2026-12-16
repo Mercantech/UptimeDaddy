@@ -3,30 +3,39 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="color-scheme" content="light" />
   <title>{{brandTitle}}</title>
   <style>
-    a { color:#a0eccb; }
-    @media only screen and (max-width:460px) {
-      .brand { font-size:21px !important; }
-      .intro { padding-left:16px !important; }
-      .body { padding:18px !important; }
+    a { color:#006349; }
+    table { border-spacing:0; mso-table-lspace:0pt; mso-table-rspace:0pt; }
+    td,th { font-family:'Segoe UI',Arial,sans-serif; }
+    @media only screen and (max-width:480px) {
+      .outer { padding:10px 6px !important; }
+      .intro { padding-left:18px !important; }
+      .brand { font-size:22px !important; }
+      .body { padding:21px 18px 24px !important; }
+      .headline { font-size:24px !important; }
+      .check,.result { display:block !important; width:auto !important; text-align:left !important; padding:12px 14px 0 !important; }
+      .result { padding:6px 14px 12px !important; }
+      .result div { display:inline !important; margin-right:6px !important; }
+      .cta { width:100% !important; }
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background:#10211e;color:#edf9f3;font-family:'Segoe UI',Arial,sans-serif;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{preheader}}</div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#10211e;">
+<body style="margin:0;padding:0;background:#edf3f0;color:#16382e;font-family:'Segoe UI',Arial,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">{{preheader}}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf3f0">
     <tr>
-      <td align="center" style="padding:24px 12px;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;table-layout:fixed;">
+      <td class="outer" align="center" style="padding:28px 12px;">
+        <!--[if mso]><table role="presentation" width="600" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;table-layout:fixed;">
           <tr>
-            <td bgcolor="#daefe4" style="background:#daefe4;border-radius:16px 16px 0 0;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed;">
+            <td bgcolor="#d5efe1" style="border-radius:18px 18px 0 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">
                 <tr>
-                  <td class="intro" style="padding:18px 0 18px 26px;vertical-align:middle;">
-                    <p class="brand" style="margin:0;font-size:30px;font-weight:800;letter-spacing:-0.8px;color:#0a694d;">Uptime<span style="color:#132d26;">Daddy</span></p>
-                    <p style="margin:4px 0 0;font-size:14px;color:#30584b;">Driftsovervågning</p>
+                  <td class="intro" style="padding:18px 0 18px 32px;vertical-align:middle;">
+                    <p class="brand" style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.9px;color:#006349;">Uptime<span style="color:#10372e;">Daddy</span></p>
+                    <p style="margin:4px 0 0;font-size:15px;line-height:20px;color:#346253;word-break:break-word;overflow-wrap:anywhere;">{{subtitle}}</p>
                   </td>
                   {{mascot}}
                 </tr>
@@ -34,16 +43,13 @@
             </td>
           </tr>
           <tr>
-            <td class="body" bgcolor="#192f29" style="background:#192f29;border-radius:0 0 16px 16px;padding:24px 26px;color:#edf9f3;font-size:16px;line-height:1.55;overflow-wrap:anywhere;">
+            <td class="body" bgcolor="#ffffff" style="border-radius:0 0 18px 18px;padding:28px 32px 32px;color:#16382e;font-size:16px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;">
               {{content}}
             </td>
           </tr>
-          <tr>
-            <td style="padding:18px 8px 0;font-size:14px;line-height:1.55;color:#a6bcb5;text-align:center;">
-              {{dashboardFooter}}
-            </td>
-          </tr>
         </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+        {{dashboardFooter}}
       </td>
     </tr>
   </table>

@@ -43,8 +43,9 @@ public sealed class EmailTemplateRenderer(IWebHostEnvironment env)
         var complete = message.HtmlBody.TrimStart().StartsWith("<!DOCTYPE html>", StringComparison.OrdinalIgnoreCase);
         var builder = new BodyBuilder
         {
+            TextBody = message.TextBody,
             HtmlBody = complete ? message.HtmlBody : await RenderLayoutAsync(
-                message.HtmlBody, message.Subject, cancellationToken: ct)
+                message.HtmlBody, message.Preheader ?? message.Subject, cancellationToken: ct, subtitle: message.Subtitle)
         };
         var images = message.InlineImages ?? [];
         if (!complete) images = [.. images, .. LogoInlineImages()];
@@ -61,20 +62,22 @@ public sealed class EmailTemplateRenderer(IWebHostEnvironment env)
         string contentHtml,
         string preheader,
         string? dashboardUrl = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? subtitle = null)
     {
         var dashboardFooter = string.IsNullOrWhiteSpace(dashboardUrl)
             ? string.Empty
-            : $" <a href=\"{WebUtility.HtmlEncode(dashboardUrl)}\" style=\"color:#a0eccb;text-decoration:underline;\">Åbn dashboard</a>";
+            : $" <a href=\"{WebUtility.HtmlEncode(dashboardUrl)}\" style=\"color:#096448;text-decoration:underline;\">Åbn dashboard</a>";
 
         var values = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["brandTitle"] = "UptimeDaddy",
+            ["subtitle"] = WebUtility.HtmlEncode(subtitle ?? "Driftsovervågning"),
             ["preheader"] = WebUtility.HtmlEncode(preheader),
             ["mascot"] = LogoFilePath == null ? "" : $"""
-                <td width="216" align="center" style="width:39%;vertical-align:middle;">
-                  <img src="cid:{LogoContentId}" alt="UptimeDaddy med krone og kaffe" width="216" height="144"
-                    style="display:block;width:100%;max-width:216px;height:auto;border:0;" />
+                <td width="192" align="center" style="width:36%;vertical-align:middle;">
+                  <img src="cid:{LogoContentId}" alt="UptimeDaddy" width="192" height="128"
+                    style="display:block;width:100%;max-width:192px;height:auto;border:0;" />
                 </td>
                 """,
             ["dashboardFooter"] = dashboardFooter,
@@ -102,22 +105,22 @@ public sealed class EmailTemplateRenderer(IWebHostEnvironment env)
         CancellationToken cancellationToken)
     {
         var html = await File.ReadAllTextAsync(path, cancellationToken);
-        foreach (var (key, value) in values)
-            html = html.Replace("{{" + key + "}}", value ?? string.Empty, StringComparison.Ordinal);
-        return html;
+        // Content may itself contain template syntax. Only expand the original placeholders.
+        return System.Text.RegularExpressions.Regex.Replace(html, @"\{\{(\w+)\}\}",
+            match => values.TryGetValue(match.Groups[1].Value, out var value) ? value : match.Value);
     }
 
-    public static string CtaBlock(string? dashboardUrl)
+    public static string CtaBlock(string? dashboardUrl, string label = "Åbn UptimeDaddy")
     {
         if (string.IsNullOrWhiteSpace(dashboardUrl))
             return string.Empty;
 
         var safe = System.Net.WebUtility.HtmlEncode(dashboardUrl);
         return $"""
-            <table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 0 0;">
+            <table role="presentation" cellspacing="0" cellpadding="0" class="cta" style="margin:24px 0 0;">
               <tr>
-                <td style="border-radius:8px;background:#a0eccb;">
-                  <a href="{safe}" style="display:inline-block;padding:12px 22px;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;font-weight:700;color:#10211e;text-decoration:none;border-radius:8px;">Åbn UptimeDaddy</a>
+                <td bgcolor="#006349" align="center" style="border-radius:9px;mso-padding-alt:13px 22px;">
+                  <a href="{safe}" style="display:block;padding:13px 22px;font-family:'Segoe UI',Arial,sans-serif;font-size:16px;line-height:22px;font-weight:700;color:#ffffff;text-decoration:none;">{WebUtility.HtmlEncode(label)}</a>
                 </td>
               </tr>
             </table>
