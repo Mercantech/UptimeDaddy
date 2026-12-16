@@ -70,6 +70,26 @@ RSpec.describe CurlService do
     expect(run_check(task.merge("checkType" => "tcp"))["error_reason"]).to include("afvist")
   end
 
+  it "holder LUP-tjek på offentlige adresser selv med lokale testundtagelser" do
+    allow(ENV).to receive(:fetch).and_call_original
+    allow(ENV).to receive(:fetch).with("HTTP_ALLOWED_HOSTS", "").and_return("example.test")
+    probe = described_class.new(task.merge("publicOnly" => true))
+    allow(probe).to receive(:addresses).and_return(["8.8.8.8", "::ffff:127.0.0.1"])
+    expect(Open3).not_to receive(:capture3)
+    expect(probe.perform["error_reason"]).to include("internt")
+  end
+
+  it "afbryder genforsøg hvis jobbet er taget ud af måleplanen" do
+    allow(described_class).to receive(:sleep)
+    allow(ENV).to receive(:fetch).and_call_original
+    allow(ENV).to receive(:fetch).with("HTTP_CHECK_MAX_ATTEMPTS", "3").and_return("3")
+    probe = instance_double(described_class)
+    allow(described_class).to receive(:new).and_return(probe)
+    expect(probe).to receive(:perform).once.and_return({ "succeeded" => false })
+    count = 0
+    expect(described_class.run(task) { (count += 1) == 1 }).to be_nil
+  end
+
   it "bevarer selvstændige udløbsdatoer ved samtidige HTTPS-tjek" do
     key = OpenSSL::PKey::RSA.new(2048)
     dates = [3, 45].map { |days| Time.now.utc + days * 86400 }

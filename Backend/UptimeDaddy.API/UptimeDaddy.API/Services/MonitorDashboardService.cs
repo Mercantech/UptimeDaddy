@@ -12,7 +12,7 @@ public sealed class MonitorDashboardService(AppDbContext db)
         CancellationToken cancellationToken = default, int hours = 24, long? id = null)
     {
         var monitors = await db.Monitors.AsNoTracking().Where(m => m.UserId == userId &&
-            (!id.HasValue || m.Id == id)).Include(m => m.Paths).OrderBy(m => m.BaseUrl)
+            (!id.HasValue || m.Id == id)).Include(m => m.Paths).ThenInclude(p => p.Pauses).OrderBy(m => m.BaseUrl)
             .AsSplitQuery().ToListAsync(cancellationToken);
         var mapped = await MapAsync(monitors, hours, false, cancellationToken);
         return monitors.Select(m => mapped[m.Id]).ToList();
@@ -23,7 +23,7 @@ public sealed class MonitorDashboardService(AppDbContext db)
     {
         if (monitorIds.Count == 0) return new Dictionary<long, object>();
         var monitors = await db.Monitors.AsNoTracking().Where(m => monitorIds.Contains(m.Id))
-            .Include(m => m.Paths).AsSplitQuery().ToListAsync(cancellationToken);
+            .Include(m => m.Paths).ThenInclude(p => p.Pauses).AsSplitQuery().ToListAsync(cancellationToken);
         return await MapAsync(monitors, hours, true, cancellationToken);
     }
 
@@ -69,6 +69,7 @@ public sealed class MonitorDashboardService(AppDbContext db)
                 adjustedUptimePercent = summary.AdjustedUptimePercent, coveragePercent = summary.CoveragePercent,
                 unknownSeconds = summary.UnknownSeconds, downtimeSeconds = summary.DowntimeSeconds,
                 maintenanceNow = summary.MaintenanceNow, maintenanceSeconds = summary.MaintenanceSeconds,
+                pausedNow = summary.PausedNow, pausedSeconds = summary.PausedSeconds,
                 segments = summary.Segments, totalChecks = summary.TotalChecks, latestAt = summary.LatestAt,
                 latestStatusCode = summary.LatestStatusCode, latestTotalTimeMs = summary.LatestTotalTimeMs
             };
@@ -92,7 +93,8 @@ public sealed class MonitorDashboardService(AppDbContext db)
     private static object MapPath(MonitorPath path, List<MaintenanceWindow> windows, DateTime from, DateTime to)
     {
         var stats = MonitorRollupService.Calculate([path], windows, from, to);
-        var latest = path.Measurements.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id).FirstOrDefault();
+        var latest = stats.LatestAt == null ? null :
+            path.Measurements.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id).FirstOrDefault();
         return new
         {
             path.Id, path.MonitorId, path.Path, path.DisplayLabel, path.Keyword, path.KeywordMustContain,
@@ -101,6 +103,7 @@ public sealed class MonitorDashboardService(AppDbContext db)
             hasHeartbeatKey = path.HeartbeatHash != null,
             displayUrl = MonitorUrlParser.DisplayUrl(path.Monitor.BaseUrl, path.Path),
             stats.LatestStatusCode, stats.LatestTotalTimeMs, stats.LatestAt, stats.IsUp,
+            stats.PausedNow, stats.PausedSeconds,
             stats.UptimePercent, stats.AdjustedUptimePercent, stats.CoveragePercent,
             stats.UnknownSeconds, stats.DowntimeSeconds, stats.Segments, measurementCount = stats.TotalChecks,
             latestMeasurement = latest == null ? null : new

@@ -5,9 +5,26 @@ namespace UptimeDaddy.API.Data;
 
 public partial class AppDbContext
 {
+    public DbSet<LupCheck> LupChecks => Set<LupCheck>();
+    public DbSet<CheckPause> CheckPauses => Set<CheckPause>();
+
     private static void ConfigureChecks(ModelBuilder modelBuilder)
     {
         var path = modelBuilder.Entity<MonitorPath>();
+        path.HasOne(p => p.LupCheck).WithOne().HasForeignKey<LupCheck>(l => l.PathId)
+            .OnDelete(DeleteBehavior.Cascade);
+        path.HasMany(p => p.Pauses).WithOne().HasForeignKey(x => x.PathId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<LupCheck>(l =>
+        {
+            l.HasKey(x => x.PathId);
+            l.Property(x => x.Url).HasMaxLength(2048);
+            l.HasIndex(x => x.WorkspaceId);
+        });
+        modelBuilder.Entity<CheckPause>(p =>
+        {
+            p.HasIndex(x => x.PathId).IsUnique().HasFilter("\"EndedAt\" IS NULL");
+            p.HasIndex(x => new { x.PathId, x.StartedAt });
+        });
         path.HasIndex(x => new { x.MonitorId, x.Path }).IsUnique(false)
             .HasDatabaseName("ix_monitor_paths_monitor_id_path");
         path.Property(x => x.CheckType).HasDefaultValue("http");

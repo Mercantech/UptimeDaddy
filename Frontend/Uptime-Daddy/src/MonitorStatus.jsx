@@ -24,6 +24,7 @@ export function MonitorIcon({ id }) {
 }
 
 export function State({ summary }) {
+  if (summary.pausedNow) return <span className="ud-state ud-maint">På pause</span>;
   if (summary.maintenanceNow) return <span className="ud-state ud-maint"><Wrench/>Vedligehold</span>;
   if (summary.isUp == null) return <span className="ud-state"><CircleHelp/>Ukendt</span>;
   return summary.isUp

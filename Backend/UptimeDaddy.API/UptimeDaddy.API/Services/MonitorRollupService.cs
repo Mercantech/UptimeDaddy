@@ -8,9 +8,9 @@ public static class MonitorRollupService
     public record Summary(bool? IsUp, double? UptimePercent, double? AdjustedUptimePercent,
         double CoveragePercent, double UnknownSeconds, double DowntimeSeconds, double MaintenanceSeconds,
         bool MaintenanceNow, List<bool?> Segments, int TotalChecks, DateTime? LatestAt,
-        int? LatestStatusCode, double? LatestTotalTimeMs);
+        int? LatestStatusCode, double? LatestTotalTimeMs, bool PausedNow = false, double PausedSeconds = 0);
 
-    private readonly record struct Delta(DateTime At, int Up, int Down, int Planned);
+    private readonly record struct Delta(DateTime At, int Up, int Down, int Planned, int Paused = 0);
 
     // Sweep the union of path states and maintenance windows. A known outage on
     // any path overrides missing data. Healthy requires all paths to be covered.
@@ -23,17 +23,33 @@ public static class MonitorRollupService
         var count = 0;
         foreach (var path in paths)
         {
+            var pauses = path.Pauses.Where(p => p.StartedAt <= to).OrderBy(p => p.StartedAt).ToArray();
+            foreach (var pause in pauses)
+            {
+                if (pause.EndedAt <= from) continue;
+                events.Add(new Delta(pause.StartedAt < from ? from : pause.StartedAt, 0, 0, 0, 1));
+                if (pause.EndedAt is DateTime endAt && endAt <= to)
+                    events.Add(new Delta(endAt, 0, 0, 0, -1));
+            }
             var samples = path.Measurements.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).ToArray();
-            if (samples.Length > 0) latest.Add(samples[^1]);
+            // A measurement before a pause remains historical. It must not colour the first
+            // seconds after resuming, even if its normal expiry time hasn't passed yet.
+            if (samples.Length > 0 && (pauses.Length == 0 || pauses[^1].EndedAt <= samples[^1].CreatedAt))
+                latest.Add(samples[^1]);
+            var nextPause = 0;
             for (var i = 0; i < samples.Length; i++)
             {
                 var sample = samples[i];
                 var start = sample.CreatedAt;
                 if (start > to) continue;
+                while (nextPause < pauses.Length && pauses[nextPause].EndedAt <= start) nextPause++;
+                if (nextPause < pauses.Length && pauses[nextPause].StartedAt <= start) continue;
                 if (start >= from) count++;
                 var up = MonitorStatusEvaluator.IsMeasurementUp(sample);
                 var interval = sample.IntervalSeconds ?? path.Monitor.IntervalTime;
                 var end = i + 1 == samples.Length ? DateTime.MaxValue : samples[i + 1].CreatedAt;
+                if (nextPause < pauses.Length && pauses[nextPause].StartedAt < end)
+                    end = pauses[nextPause].StartedAt;
                 if (interval > 0)
                 {
                     var expires = start.AddSeconds(Math.Max(90, interval * 2d));
@@ -59,9 +75,9 @@ public static class MonitorRollupService
         var segments = new bool?[buckets];
         var duration = (to - from).TotalSeconds;
         var elapsed = from;
-        int success = 0, fail = 0, planned = 0;
-        double known = 0, down = 0, adjustedKnown = 0, adjustedDown = 0, maintenance = 0;
-        bool? State() => fail > 0 ? false : success == paths.Count && success > 0 ? true : null;
+        int success = 0, fail = 0, planned = 0, paused = 0;
+        double known = 0, down = 0, adjustedKnown = 0, adjustedDown = 0, maintenance = 0, pausedSeconds = 0;
+        bool? State() => fail > 0 ? false : success == paths.Count - paused && success > 0 ? true : null;
         events.Add(new Delta(to, 0, 0, 0));
         events.Sort((a, b) => a.At.CompareTo(b.At));
         foreach (var point in events)
@@ -69,6 +85,7 @@ public static class MonitorRollupService
             if (point.At > elapsed)
             {
                 var span = (point.At - elapsed).TotalSeconds;
+                if (paused > 0 && paused == paths.Count) pausedSeconds += span;
                 if (planned > 0) maintenance += span;
                 if (State() is bool up)
                 {
@@ -89,14 +106,16 @@ public static class MonitorRollupService
             success += point.Up;
             fail += point.Down;
             planned += point.Planned;
+            paused += point.Paused;
         }
         static double? Percent(double seconds, double lost) => seconds <= 0 ? null :
             Math.Round(Math.Clamp((seconds - lost) / seconds, 0, 1) * 100, 2);
         var representative = latest.OrderBy(MonitorStatusEvaluator.IsMeasurementUp)
             .ThenByDescending(m => m.TotalTimeMs).FirstOrDefault();
+        var eligible = duration - pausedSeconds;
         return new Summary(State(), Percent(known, down), Percent(adjustedKnown, adjustedDown),
-            Math.Round(Math.Min(1, known / duration) * 100, 2), Math.Max(0, duration - known), down,
+            eligible <= 0 ? 0 : Math.Round(Math.Min(1, known / eligible) * 100, 2), Math.Max(0, eligible - known), down,
             maintenance, planned > 0, segments.ToList(), count, latest.Max(m => (DateTime?)m.CreatedAt),
-            representative?.StatusCode, representative?.TotalTimeMs);
+            representative?.StatusCode, representative?.TotalTimeMs, paused > 0 && paused == paths.Count, pausedSeconds);
     }
 }

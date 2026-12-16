@@ -38,7 +38,8 @@ class HttpRequester
 
   def measure(page)
     return unless @pages.current?(page)
-    response = CurlService.run(page.task)
+    response = CurlService.run(page.task) { @pages.current?(page) }
+    return unless @pages.current?(page)
     @broker.enqueue_publish("uptime/measurements", page.measurement(response))
     fetch_icon(page.task) if page.task["needsIcon"] && response["succeeded"]
   rescue StandardError => e

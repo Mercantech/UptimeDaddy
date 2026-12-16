@@ -44,6 +44,8 @@ namespace UptimeDaddy.API.Models
         public DateTime? HeartbeatDueAt { get; set; }
 
         public List<Measurement> Measurements { get; set; } = new();
+        public List<CheckPause> Pauses { get; set; } = [];
+        public LupCheck? LupCheck { get; set; }
 
         public DiscordMonitorSubscription? DiscordMonitorSubscription { get; set; }
 

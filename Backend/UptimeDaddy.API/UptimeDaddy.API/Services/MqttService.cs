@@ -109,6 +109,7 @@ public sealed class MqttService(IServiceScopeFactory scopes, IConfiguration conf
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({page.Id})", ct);
         var path = await db.MonitorPaths.Include(p => p.Monitor).FirstOrDefaultAsync(p =>
             p.Id == page.Id && p.MonitorId == page.MonitorId && p.CheckType != "heartbeat" &&
+            !p.Pauses.Any(a => a.EndedAt == null) &&
             !db.Workspaces.Any(w => w.Id == p.Monitor.UserId && w.ClosedAt != null), ct);
         if (path == null || path.ConfigVersion != page.ConfigVersion ||
             await db.Measurements.AnyAsync(m => m.SampleId == page.SampleId, ct)) return;

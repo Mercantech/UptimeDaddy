@@ -26,7 +26,8 @@ public static class Maintenance
                 ? await db.Database.BeginTransactionAsync(ct) : null;
             await AlertQueue.LockWorkspace(db, area, ct);
             var paths = await db.MonitorPaths.Include(p => p.Monitor).Include(p => p.MonitorIncidentState)
-                .Where(p => p.MonitorId == id && p.Monitor.UserId == area).ToListAsync(ct);
+                .Where(p => p.MonitorId == id && p.Monitor.UserId == area &&
+                    !p.Pauses.Any(a => a.EndedAt == null)).ToListAsync(ct);
             if (paths.Count == 0)
             {
                 window.EvaluatedAt = window.RestoredAt = now;
@@ -47,7 +48,7 @@ public static class Maintenance
             foreach (var path in paths)
             {
                 var state = path.MonitorIncidentState;
-                if (state == null || !latest.TryGetValue(path.Id, out var sample) ||
+                if (state == null || !state.Initialized || !latest.TryGetValue(path.Id, out var sample) ||
                     (path.CheckType != "heartbeat" && sample.CreatedAt < now.AddSeconds(-Math.Max(90, path.Monitor.IntervalTime * 2d))))
                 {
                     unknown = true;

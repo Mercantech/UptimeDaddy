@@ -333,6 +333,34 @@ namespace UptimeDaddy.API.Migrations
                     b.ToTable("Workspaces");
                 });
 
+            modelBuilder.Entity("UptimeDaddy.API.Models.CheckPause", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("PathId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PathId")
+                        .IsUnique()
+                        .HasFilter("\"EndedAt\" IS NULL");
+
+                    b.HasIndex("PathId", "StartedAt");
+
+                    b.ToTable("CheckPauses");
+                });
+
             modelBuilder.Entity("UptimeDaddy.API.Models.DashboardBoard", b =>
                 {
                     b.Property<long>("Id")
@@ -562,6 +590,32 @@ namespace UptimeDaddy.API.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("email_notification_preferences");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Models.LupCheck", b =>
+                {
+                    b.Property<long>("PathId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("LinkedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Owned")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<long>("WorkspaceId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PathId");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.ToTable("LupChecks");
                 });
 
             modelBuilder.Entity("UptimeDaddy.API.Models.Measurement", b =>
@@ -1254,6 +1308,15 @@ namespace UptimeDaddy.API.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("UptimeDaddy.API.Models.CheckPause", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Models.MonitorPath", null)
+                        .WithMany("Pauses")
+                        .HasForeignKey("PathId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("UptimeDaddy.API.Models.DashboardBoard", b =>
                 {
                     b.HasOne("UptimeDaddy.API.Models.User", "User")
@@ -1326,6 +1389,15 @@ namespace UptimeDaddy.API.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("UptimeDaddy.API.Models.LupCheck", b =>
+                {
+                    b.HasOne("UptimeDaddy.API.Models.MonitorPath", null)
+                        .WithOne("LupCheck")
+                        .HasForeignKey("UptimeDaddy.API.Models.LupCheck", "PathId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("UptimeDaddy.API.Models.Measurement", b =>
@@ -1417,9 +1489,13 @@ namespace UptimeDaddy.API.Migrations
                 {
                     b.Navigation("DiscordMonitorSubscription");
 
+                    b.Navigation("LupCheck");
+
                     b.Navigation("Measurements");
 
                     b.Navigation("MonitorIncidentState");
+
+                    b.Navigation("Pauses");
                 });
 
             modelBuilder.Entity("UptimeDaddy.API.Models.SiteMonitor", b =>

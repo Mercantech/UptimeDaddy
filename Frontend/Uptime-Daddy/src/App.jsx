@@ -65,11 +65,13 @@ function Watch({ monitors, operations, stale }) {
   if (!monitors.length || stale || operations.error || operations.loading || operations.alerts.length) return null;
   const down = monitors.filter(m => !m.rollup.maintenanceNow && m.rollup.isUp === false).length;
   const planned = monitors.some(m => m.rollup.maintenanceNow);
-  const missing = monitors.some(m => !m.rollup.maintenanceNow && m.rollup.isUp == null);
+  const missing = monitors.some(m => !m.rollup.maintenanceNow && !m.rollup.pausedNow && m.rollup.isUp == null);
+  const paused = monitors.filter(m => m.rollup.pausedNow).length;
   const [Icon, title, detail, tone] = down
     ? [TriangleAlert, "Driftsforstyrrelser", "Jeg har markeret de tjenester, der fejler, øverst på listen.", "down"]
     : planned ? [Wrench, "Vedligeholdelse i gang", "Jeg fortsætter med at måle, mens arbejdet står på.", "planned"]
     : missing ? [CircleHelp, "Jeg mangler målinger", "En ukendt status betyder, at jeg mangler et aktuelt svar.", "waiting"]
+    : paused ? [CircleHelp, "Overvågning på pause", `${paused} af ${monitors.length} monitorer er sat på pause.`, "waiting"]
     : [CircleCheck, "Alle tjenester i drift", "Kaffen er varm. Jeg holder øje.", "good"];
   return <section className={"ud-watch ud-watch-" + tone}>
     <Daddy variant="king"/>

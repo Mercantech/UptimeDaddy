@@ -38,6 +38,7 @@ class CurlService
     result = nil
     attempts.times do |index|
       sleep(rand(min..max)) if index.positive?
+      return if block_given? && !yield
       result = new(task).perform
       break if result["succeeded"]
     end
@@ -131,10 +132,12 @@ class CurlService
   def resolve(host)
     ips = addresses(host)
     allowed = ENV.fetch("HTTP_ALLOWED_HOSTS", "").downcase.split(",").map(&:strip)
-    unless allowed.include?(host.downcase)
+    if @task["publicOnly"] || !allowed.include?(host.downcase)
       ips.each do |value|
         address = IPAddr.new(value).native
-        if BLOCKED.any? { |network| network.include?(address) }
+        if BLOCKED.any? { |network| network.include?(address) } ||
+           (@task["publicOnly"] && address.ipv6? && (!IPAddr.new("2000::/3").include?(address) ||
+             IPAddr.new("2001::/23").include?(address) || IPAddr.new("3fff::/20").include?(address)))
           fail_check("Adressen tilhører et internt eller reserveret netværk.")
         end
       end
@@ -182,7 +185,7 @@ class CurlService
   def request(uri, method, max_body)
     ip = resolve(uri.hostname)
     # Each argument is independent, including the URL. No shell or proxy.
-    args = ["curl", "-q", "--silent", "--noproxy", "*", "--proto", "=https,http",
+    args = ["curl", "-q", "--globoff", "--silent", "--noproxy", "*", "--proto", @task["publicOnly"] ? "=https" : "=https,http",
             "--connect-timeout", "5", "--max-time", "10", "--write-out", "%{json}"]
     if uri.hostname != ip
       pinned = ip.include?(":") ? "[#{ip}]" : ip

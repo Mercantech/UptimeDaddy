@@ -63,12 +63,14 @@ jobs:
           docker compose exec -T postgres createdb -U uptimedaddy udtest
           docker compose exec -T postgres createdb -U uptimedaddy operationsqa
           docker compose exec -T postgres createdb -U uptimedaddy checksqa
+          docker compose exec -T postgres createdb -U uptimedaddy lupqa
           docker compose exec -T postgres pg_dump -U uptimedaddy -t accounts -s uptimedaddy | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U uptimedaddy -d udtest
       - name: Afprøv API og PostgreSQL
         run: |
           export UPTIME_TEST_DB="Host=127.0.0.1;Port=35432;Database=udtest;Username=uptimedaddy;Password=$POSTGRES_PASSWORD"
           export UPTIME_OPERATIONS_TEST_DB="${UPTIME_TEST_DB/udtest/operationsqa}"
           export UPTIME_CHECKS_TEST_DB="${UPTIME_TEST_DB/udtest/checksqa}"
+          export UPTIME_LUP_TEST_DB="${UPTIME_TEST_DB/udtest/lupqa}"
           dotnet test Backend/UptimeDaddy.API/UptimeDaddy.API
           dotnet test Backend/UptimeDaddy.API/UptimeDaddy.API.Tests
       - name: Kontrollér web, API og workergrænse

@@ -24,6 +24,11 @@ builder.Services.AddControllers();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("lup-sync", limiter =>
+    {
+        limiter.PermitLimit = 60;
+        limiter.Window = TimeSpan.FromMinutes(1);
+    });
     options.AddFixedWindowLimiter("subscriptions", limiter =>
     {
         limiter.PermitLimit = 60;
@@ -58,6 +63,8 @@ builder.Services.AddSingleton<EmailTemplateRenderer>();
 builder.Services.AddScoped<MonitorStatusEmailNotifier>();
 builder.Services.AddScoped<MonitorStatusAlertService>();
 builder.Services.AddScoped<MonitorDashboardService>();
+builder.Services.AddSingleton<ILupTargetPolicy, LupTargetPolicy>();
+builder.Services.AddScoped<LupMonitorSync>();
 builder.Services.AddScoped<PublicBoardShareService>();
 builder.Services.AddSingleton<BoardMascot>();
 builder.Services.AddScoped<SslExpiryAlertService>();

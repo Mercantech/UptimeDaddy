@@ -98,7 +98,7 @@ public class UpdateMonitorPathDto
 
 public record CheckTask(long Id, long MonitorId, string FullUrl, int IntervalTime,
                         string CheckType, CheckOptions Options, string? Keyword, bool KeywordMustContain,
-                        long ConfigVersion, bool NeedsIcon, int Version = 2)
+                        long ConfigVersion, bool NeedsIcon, int Version = 2, bool PublicOnly = false)
 {
     public static CheckTask From(MonitorPath path)
     {
@@ -106,6 +106,7 @@ public record CheckTask(long Id, long MonitorId, string FullUrl, int IntervalTim
         string url = options.Scheme + "://" + path.Monitor.BaseUrl + path.Path;
         return new(path.Id, path.MonitorId, url, path.Monitor.IntervalTime, path.CheckType, options,
             path.Keyword, path.KeywordMustContain, path.ConfigVersion,
-            path.Monitor.FaviconBase64 == null && path.CheckType is "http" or "api");
+            path.Monitor.FaviconBase64 == null && path.CheckType is "http" or "api",
+            PublicOnly: path.LupCheck?.Owned == true);
     }
 }

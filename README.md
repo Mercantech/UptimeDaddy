@@ -10,4 +10,6 @@ Platformen samler web-, API- og infrastrukturovervågning, hændelser, vagtplane
 
 Se [faseplan, lokal start, kontomigrering og drift](docs/uptimedaddy-2.md).
 
+[LUP-integrationen](docs/lup.md) genbruger godkendte HTTPS-tjek og styrer pauser for de tjek, LUP selv opretter.
+
 Med [UptimeDaddy MCP](Mcp/README.md) kan du se monitorer og importere en portefølje fra Sites Overview, Dokploy eller en domæneliste. Du kan gennemgå, hvad der mangler, før du aktiverer nye tjek.

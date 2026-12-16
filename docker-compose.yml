@@ -93,6 +93,11 @@ services:
       KEY_DIRECTORY: /var/uptimedaddy/keys
       WORKER_KEY: ${WORKER_KEY:-}
       WORKER_KEY_FILE: /run/uptime/worker-key
+      LUP_INTEGRATION_KEY: ${LUP_INTEGRATION_KEY:-}
+      LUP_WORKSPACE_ID: ${LUP_WORKSPACE_ID:-}
+      LUP_REUSE_WORKSPACE_ID: ${LUP_REUSE_WORKSPACE_ID:-}
+      LUP_ALLOWED_DOMAINS: ${LUP_ALLOWED_DOMAINS:-}
+      LUP_INTERVAL_SECONDS: ${LUP_INTERVAL_SECONDS:-60}
       WebPush__PublicKey: ${WEBPUSH_PUBLIC_KEY:-}
       WebPush__PrivateKey: ${WEBPUSH_PRIVATE_KEY:-}
       WebPush__Subject: ${WEBPUSH_SUBJECT:-}

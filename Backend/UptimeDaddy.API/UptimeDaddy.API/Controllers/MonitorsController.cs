@@ -33,8 +33,8 @@ public sealed class MonitorsController(
             !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(supplied.ToString())))
             return Unauthorized();
 
-        var paths = await db.MonitorPaths.AsNoTracking().Include(p => p.Monitor)
-            .Where(p => p.CheckType != "heartbeat" &&
+        var paths = await db.MonitorPaths.AsNoTracking().Include(p => p.Monitor).Include(p => p.LupCheck)
+            .Where(p => p.CheckType != "heartbeat" && !p.Pauses.Any(a => a.EndedAt == null) &&
                 !db.Workspaces.Any(w => w.Id == p.Monitor.UserId && w.ClosedAt != null)).ToListAsync(ct);
         return Ok(paths.Select(CheckTask.From));
     }

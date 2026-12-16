@@ -22,6 +22,18 @@ RSpec.describe PageHandler do
     expect(handler.due(60)).to eq([page])
   end
 
+  it "pauser og genoptager ét tjek uden at flytte søskendets næste måling" do
+    handler.synchronize([a, b])
+    first, second = handler.due(0)
+    handler.complete(second)
+    handler.synchronize([b])
+    expect(handler.current?(first)).to be false
+    expect(handler.due(10)).to be_empty
+    handler.synchronize([a.merge("configVersion" => 3), b])
+    expect(handler.due(11).map(&:id)).to eq([1])
+    expect(handler.due(60)).to eq([second])
+  end
+
   it "henter ændrede intervaller og fjernede tjek efter afbrydelse" do
     handler.synchronize([a, b])
     pending = handler.due(0)
